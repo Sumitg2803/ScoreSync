@@ -27,6 +27,9 @@ import {
   Settings,
   Lock,
   MessageSquare,
+  Clock,
+  Scale,
+  Gavel,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -226,7 +229,15 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     </li>
                     <li className="flex items-center gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span><strong>Native PWA Experience:</strong> Tap "Install App" to add ScoreSync to your phone's home screen with zero browser bars!</span>
+                      <span><strong>Two Ways to Score:</strong> Host enters all points, or each player enters their own score with Host approval!</span>
+                    </li>
+                    <li className="flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span><strong>Fair-Play & Live Voting:</strong> Agreed penalty rules and live room voting keep every round honest and fun.</span>
+                    </li>
+                    <li className="flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span><strong>Native PWA Experience:</strong> Tap &quot;Install App&quot; to add ScoreSync to your phone&apos;s home screen with zero browser bars!</span>
                     </li>
                   </ul>
                 </div>
@@ -251,30 +262,40 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                 <div className="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-xs space-y-1">
                   <div className="flex items-center gap-2 text-slate-900 font-bold text-xs">
                     <QrCode className="w-4 h-4 text-indigo-600" />
-                    <span>1. Creating & Inviting Players</span>
+                    <span>1. Creating &amp; Choosing Score Mode</span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
-                    Name your game and choose whether <strong>Highest Score Wins</strong> or <strong>Lowest Score Wins</strong>. Show the large on-screen QR code or copy the 6-character Game Code for your friends. Zero sign-up required.
+                    Name your game, pick <strong>Highest Score Wins</strong> or <strong>Lowest Score Wins</strong>, and choose who enters scores: <strong>Host Enters</strong> (classic mode) or <strong>Each Player Enters</strong> (everyone submits their own score with a 30s, 60s, 90s, or custom timer). Then share the QR code or 6-character Game Code.
                   </p>
                 </div>
 
                 <div className="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-xs space-y-1">
                   <div className="flex items-center gap-2 text-slate-900 font-bold text-xs">
                     <Users className="w-4 h-4 text-indigo-600" />
-                    <span>2. The Waiting Room & Starting</span>
+                    <span>2. Waiting Room &amp; Penalty Agreement</span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
-                    Watch players connect live. Only you have the <strong>"Start Game ▶"</strong> button. If you need to back out, tapping the back arrow lets you cancel the game cleanly so no one is left hanging.
+                    In <strong>Each Player Enters</strong> mode, propose a fair-play <strong>Penalty</strong> (even 0) and a <strong>Repeat Multiplier</strong> (like x2, x3, x4, or no increase) before starting. Once more than half of the joined players vote yes, <strong>&quot;Start Game ▶&quot;</strong> unlocks!
                   </p>
                 </div>
 
                 <div className="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-xs space-y-1">
                   <div className="flex items-center gap-2 text-slate-900 font-bold text-xs">
-                    <PlusCircle className="w-4 h-4 text-indigo-600" />
-                    <span>3. Adding Rounds & Editing Scores</span>
+                    <Clock className="w-4 h-4 text-indigo-600" />
+                    <span>3. Live Game Timer &amp; Running Rounds</span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
-                    In your dark navy dashboard, tap <strong>"+ Add Round"</strong> to record points for each player. Made a typo? Tap <strong>"Edit Scores"</strong> to pick any past round and fix numbers—all player leaderboards update in real time!
+                    As soon as you start, a synced <strong>Live Game Timer</strong> runs on every screen. In Host mode, tap <strong>&quot;+ Add Round&quot;</strong>. In Player-Entry mode, tap <strong>&quot;Round Complete&quot;</strong> to open score entry on all phones—enter your own score, <strong>Approve</strong> or <strong>Decline</strong> players&apos; scores, and fill in any timed-out player&apos;s score (with or without penalty). <strong>&quot;Done&quot;</strong> unlocks once everyone is approved!
+                  </p>
+                </div>
+
+                <div className="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-xs space-y-1">
+                  <div className="flex items-center gap-2 text-slate-900 font-bold text-xs">
+                    <Gavel className="w-4 h-4 text-purple-600" />
+                    <span>4. Editing Past Rounds &amp; Live Room Vote</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
+                    In Player-Entry mode, editing a past round sends an <strong>Approval Request</strong> to that player. If they ignore it, tap <strong>&quot;Move Decision to Rest of Players&quot;</strong>; if they <strong>Decline</strong>, it automatically opens a <strong>Room Vote</strong>. You and that player don&apos;t vote—you both watch live <strong>Green/Red</strong> boxes (<em>&quot;With Host&quot;</em> vs <em>&quot;With Player&quot;</em>). Once <strong>70%</strong> of other players vote, your <strong>Done</strong> button unlocks (with an <em>&quot;Everyone voted&quot;</em> badge at 100%) and applies the <strong>&gt;50% majority</strong> decision!
                   </p>
                 </div>
 
@@ -362,10 +383,32 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                 <div className="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-xs space-y-1">
                   <div className="flex items-center gap-2 text-slate-900 font-bold text-xs">
                     <Layers className="w-4 h-4 text-indigo-600" />
-                    <span>2. Live Leaderboard & Round History</span>
+                    <span>2. Live Timer, Leaderboard &amp; Rounds</span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
-                    Your screen synchronizes in real time. Switch between <strong>Overall</strong> to see cumulative totals and ranks, or tap <strong>Rounds</strong> to inspect exactly what points were scored in each round.
+                    A synced <strong>Live Game Timer</strong> runs on every screen—even if you join 5 minutes late, your timer starts at 5 minutes! Switch between <strong>Overall</strong> totals and <strong>Rounds</strong> anytime.
+                  </p>
+                </div>
+
+                <div className="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-xs space-y-1">
+                  <div className="flex items-center gap-2 text-slate-900 font-bold text-xs">
+                    <Scale className="w-4 h-4 text-purple-600" />
+                    <span>3. Entering Your Score &amp; Fair-Play Rules</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 leading-relaxed pl-6 space-y-1">
+                    <p>• <strong>Before Starting:</strong> Vote on the Host&apos;s penalty &amp; repeat-multiplier rules (players joining mid-game skip voting).</p>
+                    <p>• <strong>Each Round:</strong> When Host taps <strong>Round Complete</strong>, a score drawer slides up with a timer. Submit your score, or tap <strong>Revoke</strong> to fix it before Host approves! If your timer runs out, Host enters your score.</p>
+                    <p>• <strong>Penalties:</strong> Declined scores trigger the agreed penalty on your next entry (subtracted in <em>Highest Wins</em>, added in <em>Lowest Wins</em>), and repeat offenses grow by the agreed multiplier.</p>
+                  </div>
+                </div>
+
+                <div className="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-xs space-y-1">
+                  <div className="flex items-center gap-2 text-slate-900 font-bold text-xs">
+                    <Gavel className="w-4 h-4 text-amber-500" />
+                    <span>4. Score Edit Approvals &amp; Room Votes</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
+                    If Host edits your past score, tap <strong>Approve</strong> or <strong>Decline</strong>. Declining automatically opens a <strong>Room Vote</strong> among the other players—you and the Host watch live <strong>Green/Red</strong> vote boxes until Host presses <strong>Done</strong>. For other players&apos; disputes, you get to vote fairly!
                   </p>
                 </div>
 
@@ -447,7 +490,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     <span>2. What Can You See?</span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
-                    You have full view of player names, the active host, live overall scores, round-by-round breakdown, historical notes, toast score alerts, and the final celebratory podium.
+                    You have full view of player names, the active host, the synced <strong>Live Game Timer</strong> (matching the exact match duration even if you join late), live overall scores, round-by-round breakdown, historical notes, toast score alerts, and the final celebratory podium.
                   </p>
                 </div>
 
