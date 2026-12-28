@@ -10,6 +10,7 @@ import { InstallPwaModal, usePwaInstall } from '../components/InstallPwaModal';
 import { computeEffectiveMaintenance } from '../components/MaintenanceOverlay';
 import { AnnouncementsModal, type PublicAnnouncement } from '../components/AnnouncementsModal';
 import { apiRequest } from '../services/api';
+import pkg from '../../package.json';
 
 export const WelcomeScreen: React.FC = () => {
   const navigate = useNavigate();
@@ -126,9 +127,12 @@ export const WelcomeScreen: React.FC = () => {
   return (
     <MobileContainer>
       <div className="flex-1 flex flex-col justify-between p-6 pt-12 pb-8">
-        {/* Top Header Bar: Add to Home Screen (left) + Bell Icon (right) */}
-        <div className="flex justify-between items-center text-xs font-semibold px-1 min-h-[36px]">
-          <div>
+        {/* Top Header Bar: Version & Add to Home Screen (left) + Bell Icon (right) */}
+        <div className="flex justify-between items-start text-xs font-semibold px-1 min-h-[36px]">
+          <div className="flex flex-col items-start gap-1">
+            <span className="text-[10px] font-bold text-slate-400 tracking-wide leading-none">
+              v{pkg.version}
+            </span>
             {!isInstalled && (
               <button
                 disabled={isMasterLocked}
