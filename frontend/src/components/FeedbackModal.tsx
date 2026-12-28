@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MessageSquare, Star, Bug, Lightbulb, MessageCircle, X, CheckCircle2, Send, Mail, Phone, User } from 'lucide-react';
 import { apiRequest } from '../services/api';
@@ -20,7 +20,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 }) => {
   const [rating, setRating] = useState<number>(5);
   const [category, setCategory] = useState<'suggestion' | 'bug' | 'general'>(
-    initialMode === 'report' ? 'bug' : 'suggestion'
+    initialMode === 'report' ? 'bug' : 'general'
   );
   const [message, setMessage] = useState('');
   const [playerName, setPlayerName] = useState(defaultPlayerName);
@@ -28,36 +28,30 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   const [phone, setPhone] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [showNamePrompt, setShowNamePrompt] = useState(false);
   const [error, setError] = useState('');
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (isOpen) {
-      setCategory(initialMode === 'report' ? 'bug' : 'suggestion');
+      setCategory(initialMode === 'report' ? 'bug' : 'general');
+      setShowNamePrompt(false);
       setError('');
       setIsSubmitted(false);
     }
   }, [isOpen, initialMode]);
 
   const isReportMode = category === 'bug';
+  const isExperienceMode = category === 'general';
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isReportMode && !playerName.trim()) {
-      setError('Your name is required when reporting a problem.');
-      return;
-    }
-    if (!message.trim()) {
-      setError(isReportMode ? 'Please describe the problem.' : 'Please enter your feedback message.');
-      return;
-    }
-
+  const submitFeedback = async () => {
     try {
       setIsSubmitting(true);
       setError('');
       await apiRequest('/api/feedback', {
         method: 'POST',
         body: JSON.stringify({
-          rating: isReportMode ? 3 : rating,
+          rating: isExperienceMode ? rating : 3,
           category,
           message: message.trim(),
           player_name: playerName.trim() || undefined,
@@ -80,6 +74,24 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isReportMode && !playerName.trim()) {
+      setError('Your name is required when reporting a problem.');
+      return;
+    }
+    if (!message.trim()) {
+      setError(isReportMode ? 'Please describe the problem.' : 'Please enter your feedback message.');
+      return;
+    }
+    if (!isReportMode && !playerName.trim()) {
+      setShowNamePrompt(true);
+      return;
+    }
+
+    await submitFeedback();
   };
 
   return (
@@ -140,29 +152,13 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   </div>
                 </div>
 
-                {/* Category Pills (Only for Feedback mode — Report mode is strictly Problem) */}
+                {/* Category Pills (Only for Feedback mode — Experience on Left, Ideas on Right) */}
                 {!isReportMode && (
                   <div>
                     <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                       Category
                     </label>
                     <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCategory('suggestion');
-                          setError('');
-                        }}
-                        className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer border ${
-                          category === 'suggestion'
-                            ? 'bg-purple-100 text-purple-900 border-purple-300 shadow-2xs'
-                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        <Lightbulb className="w-3.5 h-3.5 text-purple-600" />
-                        <span>Idea</span>
-                      </button>
-
                       <button
                         type="button"
                         onClick={() => {
@@ -176,14 +172,30 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                         }`}
                       >
                         <MessageCircle className="w-3.5 h-3.5 text-indigo-600" />
-                        <span>General</span>
+                        <span>Experience</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCategory('suggestion');
+                          setError('');
+                        }}
+                        className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer border ${
+                          category === 'suggestion'
+                            ? 'bg-purple-100 text-purple-900 border-purple-300 shadow-2xs'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Lightbulb className="w-3.5 h-3.5 text-purple-600" />
+                        <span>Ideas</span>
                       </button>
                     </div>
                   </div>
                 )}
 
-                {/* Rating Stars (shown for Feedback modes) */}
-                {!isReportMode && (
+                {/* Rating Stars (shown ONLY for Experience mode) */}
+                {isExperienceMode && (
                   <div>
                     <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                       Your Rating
@@ -212,14 +224,15 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   </div>
                 )}
 
-                {/* Name (Optional for Feedback, REQUIRED for Report a Problem) */}
+                {/* Name (No "(Optional)" label for Feedback, REQUIRED for Report a Problem) */}
                 <div>
                   <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                    Your Name {isReportMode ? <span className="text-rose-500">* (Required)</span> : '(Optional)'}
+                    Your Name {isReportMode && <span className="text-rose-500">* (Required)</span>}
                   </label>
                   <div className="relative">
                     <User className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
+                      ref={nameInputRef}
                       type="text"
                       maxLength={40}
                       required={isReportMode}
@@ -228,7 +241,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                         setPlayerName(e.target.value);
                         if (error) setError('');
                       }}
-                      placeholder={isReportMode ? 'Enter your name (required)' : 'e.g. Alex (optional)'}
+                      placeholder={isReportMode ? 'Enter your name (required)' : 'Enter your name'}
                       className="w-full bg-slate-50 pl-8 pr-3.5 py-2 rounded-xl border border-slate-200 text-xs text-[#1E1B4B] font-medium placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/50"
                     />
                   </div>
@@ -320,6 +333,48 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   </span>
                 </button>
               </form>
+            )}
+
+            {/* Friendly Name Prompt Dialog (when submitting Experience or Ideas without a name) */}
+            {showNamePrompt && !isSubmitted && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+                <div className="w-full max-w-xs bg-white rounded-3xl p-5 shadow-2xl border border-purple-100 text-center space-y-4">
+                  <div className="w-11 h-11 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center mx-auto">
+                    <User className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-base font-black text-[#1E1B4B]">
+                      Add Your Name?
+                    </h4>
+                    <p className="text-xs text-slate-600 font-medium mt-1 leading-relaxed">
+                      We would feel great if you add your name! It helps us appreciate who shared this with us.
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowNamePrompt(false);
+                        setTimeout(() => nameInputRef.current?.focus(), 50);
+                      }}
+                      className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#4A10A8] to-[#8625FF] text-white font-bold text-xs shadow-md shadow-purple-600/25 cursor-pointer hover:opacity-95 transition"
+                    >
+                      Add Your Name
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={async () => {
+                        setShowNamePrompt(false);
+                        await submitFeedback();
+                      }}
+                      className="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer transition"
+                    >
+                      Continue Without Name
+                    </button>
+                  </div>
+                </div>
+              </div>
             )}
           </motion.div>
         </div>
