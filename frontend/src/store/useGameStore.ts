@@ -184,12 +184,12 @@ export const useGameStore = create<GameStore>()(
       },
 
       votePenalty: async (voteType: 'penalty' | 'multiplier', agree: boolean) => {
-        const { currentGame } = get();
+        const { currentGame, currentPlayerId } = get();
         if (!currentGame) return;
         const deviceToken = getOrCreateDeviceToken();
         const data = await apiRequest(`/api/games/${currentGame.id}/vote-penalty`, {
           method: 'POST',
-          body: JSON.stringify({ vote_type: voteType, agree, device_token: deviceToken }),
+          body: JSON.stringify({ vote_type: voteType, agree, device_token: deviceToken, player_id: currentPlayerId }),
         });
         set({ currentGame: data });
       },
@@ -211,23 +211,23 @@ export const useGameStore = create<GameStore>()(
       },
 
       submitPlayerScore: async (score: number) => {
-        const { currentGame } = get();
+        const { currentGame, currentPlayerId } = get();
         if (!currentGame) return;
         const deviceToken = getOrCreateDeviceToken();
         const data = await apiRequest(`/api/games/${currentGame.id}/rounds/submit-score`, {
           method: 'POST',
-          body: JSON.stringify({ score, device_token: deviceToken }),
+          body: JSON.stringify({ score, device_token: deviceToken, player_id: currentPlayerId }),
         });
         set({ currentGame: data });
       },
 
       revokePlayerScore: async () => {
-        const { currentGame } = get();
+        const { currentGame, currentPlayerId } = get();
         if (!currentGame) return;
         const deviceToken = getOrCreateDeviceToken();
         const data = await apiRequest(`/api/games/${currentGame.id}/rounds/revoke-score`, {
           method: 'POST',
-          body: JSON.stringify({ device_token: deviceToken }),
+          body: JSON.stringify({ device_token: deviceToken, player_id: currentPlayerId }),
         });
         set({ currentGame: data });
       },
@@ -262,12 +262,12 @@ export const useGameStore = create<GameStore>()(
       },
 
       respondEditDispute: async (decision: 'approve' | 'decline') => {
-        const { currentGame } = get();
+        const { currentGame, currentPlayerId } = get();
         if (!currentGame) return;
         const deviceToken = getOrCreateDeviceToken();
         const data = await apiRequest(`/api/games/${currentGame.id}/rounds/edit-respond`, {
           method: 'POST',
-          body: JSON.stringify({ decision, device_token: deviceToken }),
+          body: JSON.stringify({ decision, device_token: deviceToken, player_id: currentPlayerId }),
         });
         set({ currentGame: data });
       },
@@ -282,12 +282,12 @@ export const useGameStore = create<GameStore>()(
       },
 
       voteEditDispute: async (support: 'host' | 'player') => {
-        const { currentGame } = get();
+        const { currentGame, currentPlayerId } = get();
         if (!currentGame) return;
         const deviceToken = getOrCreateDeviceToken();
         const data = await apiRequest(`/api/games/${currentGame.id}/rounds/edit-vote`, {
           method: 'POST',
-          body: JSON.stringify({ support, device_token: deviceToken }),
+          body: JSON.stringify({ support, device_token: deviceToken, player_id: currentPlayerId }),
         });
         set({ currentGame: data });
       },

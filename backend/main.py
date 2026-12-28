@@ -818,6 +818,37 @@ async def propose_penalty(game_id: str, req: ProposePenaltyRequest, x_host_token
     return game_res
 
 
+def _resolve_acting_player(
+    game: GameModel,
+    player_id: Optional[str],
+    device_token: Optional[str],
+    x_host_token: Optional[str],
+) -> Optional[PlayerModel]:
+    """Resolves the acting player safely without letting a shared browser host_token hijack a player's submission"""
+    if player_id:
+        target = next((p for p in game.players if p.id == player_id), None)
+        if not target:
+            return None
+        if target.id == game.host_id:
+            if x_host_token and hmac.compare_digest(x_host_token, game.host_token):
+                return target
+            if device_token and target.device_token and target.device_token == device_token:
+                return target
+            return None
+        if device_token and target.device_token and target.device_token != device_token:
+            return None
+        return target
+
+    # Fallback when player_id is omitted: check device_token BEFORE x_host_token
+    if device_token:
+        p = next((p for p in game.players if p.device_token and p.device_token == device_token), None)
+        if p:
+            return p
+    if x_host_token and hmac.compare_digest(x_host_token, game.host_token):
+        return next((p for p in game.players if p.id == game.host_id), None)
+    return None
+
+
 @app.post("/api/games/{game_id}/vote-penalty")
 async def vote_penalty(
     game_id: str,
@@ -832,11 +863,7 @@ async def vote_penalty(
     if game.status != "waiting":
         raise HTTPException(status_code=400, detail="Penalty voting is closed once the game starts.")
 
-    voter = None
-    if x_host_token and hmac.compare_digest(x_host_token, game.host_token):
-        voter = next((p for p in game.players if p.id == game.host_id), None)
-    elif req.device_token:
-        voter = next((p for p in game.players if p.device_token and p.device_token == req.device_token), None)
+    voter = _resolve_acting_player(game, req.player_id, req.device_token, x_host_token)
     if not voter:
         raise HTTPException(status_code=403, detail="Only joined waiting-room players can vote.")
 
@@ -921,11 +948,7 @@ async def submit_player_score(
     if not game.active_round_entry:
         raise HTTPException(status_code=400, detail="No round score entry is currently open.")
 
-    player = None
-    if x_host_token and hmac.compare_digest(x_host_token, game.host_token):
-        player = next((p for p in game.players if p.id == game.host_id), None)
-    elif req.device_token:
-        player = next((p for p in game.players if p.device_token and p.device_token == req.device_token), None)
+    player = _resolve_acting_player(game, req.player_id, req.device_token, x_host_token)
     if not player:
         raise HTTPException(status_code=403, detail="Unauthorized player.")
 
@@ -978,12 +1001,7 @@ async def revoke_player_score(
     if not game.active_round_entry:
         raise HTTPException(status_code=400, detail="No round score entry is currently open.")
 
-    player = None
-    if x_host_token and hmac.compare_digest(x_host_token, game.host_token):
-        player = next((p for p in game.players if p.id == game.host_id), None)
-    elif req.device_token:
-        player = next((p for p in game.players if p.device_token and p.device_token == req.device_token), None)
-
+    player = _resolve_acting_player(game, req.player_id, req.device_token, x_host_token)
     if not player:
         raise HTTPException(status_code=403, detail="Unauthorized.")
 
@@ -1220,7 +1238,7 @@ async def respond_edit_dispute(game_id: str, req: EditDisputeRespondRequest):
     if not dispute:
         raise HTTPException(status_code=400, detail="No pending edit approval.")
 
-    player = next((p for p in game.players if p.device_token and p.device_token == req.device_token), None)
+    player = _resolve_acting_player(game, req.player_id, req.device_token, None)
     if not player or player.id != dispute.get("target_player_id"):
         raise HTTPException(status_code=403, detail="Only the affected player can respond.")
 
@@ -1247,11 +1265,13 @@ async def respond_edit_dispute(game_id: str, req: EditDisputeRespondRequest):
         )
         return game_res
 
-    dispute["status"] = "declined_by_player"
+    # Automatically move to Room Vote when declined by the player
+    dispute["status"] = "awaiting_room_vote"
+    dispute["votes"] = {}
     game.last_activity_at = datetime.utcnow().isoformat()
     await db.games.update_one({"id": game.id}, {"$set": {"pending_edit_dispute": dispute, "last_activity_at": game.last_activity_at}})
     game_res = serialize_public_game(game)
-    await manager.broadcast_game_update(game.id, "EDIT_DISPUTE_UPDATED", game_res)
+    await manager.broadcast_game_update(game.id, "EDIT_VOTE_STARTED", game_res)
     return game_res
 
 
@@ -1288,11 +1308,7 @@ async def vote_edit_dispute(
     if not dispute or dispute.get("status") != "awaiting_room_vote":
         raise HTTPException(status_code=400, detail="No active room vote right now.")
 
-    voter = None
-    if x_host_token and hmac.compare_digest(x_host_token, game.host_token):
-        voter = next((p for p in game.players if p.id == game.host_id), None)
-    elif req.device_token:
-        voter = next((p for p in game.players if p.device_token and p.device_token == req.device_token), None)
+    voter = _resolve_acting_player(game, req.player_id, req.device_token, x_host_token)
     if not voter or voter.id == dispute.get("target_player_id"):
         raise HTTPException(status_code=403, detail="You are not eligible to vote on this dispute.")
 

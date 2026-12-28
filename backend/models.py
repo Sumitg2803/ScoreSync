@@ -81,13 +81,16 @@ class VotePenaltyRequest(BaseModel):
     vote_type: Literal["penalty", "multiplier"]
     agree: bool
     device_token: Optional[str] = None
+    player_id: Optional[str] = None
 
 class SubmitPlayerScoreRequest(BaseModel):
     score: float
     device_token: Optional[str] = None
+    player_id: Optional[str] = None
 
 class RevokePlayerScoreRequest(BaseModel):
     device_token: Optional[str] = None
+    player_id: Optional[str] = None
 
 class ReviewPlayerScoreRequest(BaseModel):
     player_id: str
@@ -100,11 +103,13 @@ class HostFillTimeoutRequest(BaseModel):
 
 class EditDisputeRespondRequest(BaseModel):
     decision: Literal["approve", "decline"]
-    device_token: str
+    device_token: Optional[str] = None
+    player_id: Optional[str] = None
 
 class EditDisputeVoteRequest(BaseModel):
     support: Literal["host", "player"]
     device_token: Optional[str] = None
+    player_id: Optional[str] = None
 
 class JoinGameRequest(BaseModel):
     player_name: str
