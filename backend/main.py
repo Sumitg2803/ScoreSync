@@ -1309,26 +1309,42 @@ async def vote_edit_dispute(
         raise HTTPException(status_code=400, detail="No active room vote right now.")
 
     voter = _resolve_acting_player(game, req.player_id, req.device_token, x_host_token)
-    if not voter or voter.id == dispute.get("target_player_id"):
-        raise HTTPException(status_code=403, detail="You are not eligible to vote on this dispute.")
+    if not voter or voter.id in (game.host_id, dispute.get("target_player_id")):
+        raise HTTPException(status_code=403, detail="Host and the affected player cannot vote on this dispute.")
 
     votes = dispute.setdefault("votes", {})
     votes[voter.id] = req.support
 
-    eligible_ids = [p.id for p in game.players if p.id != dispute.get("target_player_id")]
-    eligible_count = max(1, len(eligible_ids))
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": {"pending_edit_dispute": dispute, "last_activity_at": game.last_activity_at}})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "EDIT_VOTE_UPDATED", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/edit-finalize")
+async def finalize_edit_dispute(game_id: str, x_host_token: Optional[str] = Header(None)):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    dispute = game.pending_edit_dispute
+    if not dispute or dispute.get("status") != "awaiting_room_vote":
+        raise HTTPException(status_code=400, detail="No active room vote to finalize.")
+
+    votes = dispute.get("votes", {})
+    eligible_ids = [p.id for p in game.players if p.id not in (game.host_id, dispute.get("target_player_id"))]
+    eligible_count = len(eligible_ids)
+    voted_count = sum(1 for pid in votes if pid in eligible_ids)
+
+    if eligible_count > 0 and voted_count * 10 < eligible_count * 7:
+        raise HTTPException(status_code=400, detail="At least 70% of eligible players must vote before finalizing.")
+
     host_votes = sum(1 for pid, v in votes.items() if pid in eligible_ids and v == "host")
     player_votes = sum(1 for pid, v in votes.items() if pid in eligible_ids and v == "player")
+    total_cast = host_votes + player_votes
 
-    outcome = None
-    if host_votes > eligible_count / 2:
-        outcome = "host_won"
-    elif player_votes > eligible_count / 2:
-        outcome = "player_won"
-    elif len(votes) >= eligible_count:
-        outcome = "player_won" if player_votes >= host_votes else "host_won"
-
-    if outcome == "host_won":
+    # Decision requires strictly more than 50% majority for Host's edit
+    if total_cast > 0 and host_votes > total_cast / 2:
         target_player = next((p for p in game.players if p.id == dispute["target_player_id"]), None)
         penalty = 0.0
         if target_player:
@@ -1363,25 +1379,18 @@ async def vote_edit_dispute(
         )
         return game_res
 
-    elif outcome == "player_won":
-        # Majority sided with player: keep old score, no penalty
-        target_id = dispute["target_player_id"]
-        game.pending_edit_dispute = None
-        game.last_activity_at = datetime.utcnow().isoformat()
-        await db.games.update_one({"id": game.id}, {"$set": game.dict()})
-        game_res = serialize_public_game(game)
-        await manager.broadcast_game_update(
-            game.id,
-            "EDIT_DISPUTE_RESOLVED",
-            game_res,
-            meta={"outcome": "player_won", "target_player_id": target_id}
-        )
-        return game_res
-
+    # Otherwise (>50% not achieved by Host), keep old score and no penalty
+    target_id = dispute["target_player_id"]
+    game.pending_edit_dispute = None
     game.last_activity_at = datetime.utcnow().isoformat()
-    await db.games.update_one({"id": game.id}, {"$set": {"pending_edit_dispute": dispute, "last_activity_at": game.last_activity_at}})
+    await db.games.update_one({"id": game.id}, {"$set": game.dict()})
     game_res = serialize_public_game(game)
-    await manager.broadcast_game_update(game.id, "EDIT_VOTE_UPDATED", game_res)
+    await manager.broadcast_game_update(
+        game.id,
+        "EDIT_DISPUTE_RESOLVED",
+        game_res,
+        meta={"outcome": "player_won", "target_player_id": target_id}
+    )
     return game_res
 
 @app.post("/api/games/{game_id}/complete")

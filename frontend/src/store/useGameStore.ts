@@ -61,6 +61,7 @@ interface GameStore {
   respondEditDispute: (decision: 'approve' | 'decline') => Promise<void>;
   escalateEditDispute: () => Promise<void>;
   voteEditDispute: (support: 'host' | 'player') => Promise<void>;
+  finalizeEditDispute: () => Promise<void>;
   joinGame: (gameId: string, playerName: string) => Promise<Player>;
   joinAsSpectator: (gameId: string) => Promise<GameState>;
   leaveGame: () => Promise<void>;
@@ -288,6 +289,15 @@ export const useGameStore = create<GameStore>()(
         const data = await apiRequest(`/api/games/${currentGame.id}/rounds/edit-vote`, {
           method: 'POST',
           body: JSON.stringify({ support, device_token: deviceToken, player_id: currentPlayerId }),
+        });
+        set({ currentGame: data });
+      },
+
+      finalizeEditDispute: async () => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/edit-finalize`, {
+          method: 'POST',
         });
         set({ currentGame: data });
       },
