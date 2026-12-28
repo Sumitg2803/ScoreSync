@@ -252,19 +252,30 @@ manager = ConnectionManager()
 import asyncio
 
 async def _archive_game_for_analytics(db, game: dict):
-    """Preserve lightweight match summary in db.match_history so Platform Analytics never drops to 0 when expired rooms are cleaned up."""
+    """Preserve lightweight match summary in db.match_history so Platform Analytics & Game History never disappear when expired rooms are cleaned up."""
     if not game or not game.get("id"):
         return
     # Skip empty waiting rooms that were never started and have 0 rounds
     if game.get("status") == "waiting" and not game.get("rounds"):
         return
+    players = game.get("players", [])
+    host_id = game.get("host_id", "")
+    host_player = next((p for p in players if p.get("id") == host_id), None)
+    host_name = host_player.get("name", "Host") if host_player else "Host"
+    started_at = game.get("started_at") or game.get("created_at") or datetime.utcnow().isoformat()
+    ended_at = game.get("completed_at") or game.get("last_activity_at") or datetime.utcnow().isoformat()
+
     summary = {
         "id": game["id"],
+        "name": game.get("name", "Game Night"),
+        "host_name": host_name,
         "created_at": game.get("created_at") or datetime.utcnow().isoformat(),
+        "started_at": started_at,
+        "ended_at": ended_at,
         "completed_at": game.get("completed_at"),
         "status": game.get("status", "completed"),
         "scoring_rule": game.get("scoring_rule", "highest_wins"),
-        "players_count": len(game.get("players", [])),
+        "players_count": len(players),
         "rounds_count": len(game.get("rounds", [])),
         "spectators_count": len(game.get("spectators", [])),
     }
@@ -2163,7 +2174,80 @@ async def get_analytics(
         "timeline": timeline
     }
 
-# ----------------- Admin Active Games & Force-Close -----------------
+# ----------------- Admin Active Games, History & Force-Close -----------------
+
+@app.get("/api/admin/games/history", dependencies=[Depends(verify_admin)])
+async def get_games_history():
+    """Returns persistent match history table + summary stats from MongoDB."""
+    db = get_database()
+    archived = await db.match_history.find({}, {"_id": 0}).sort("started_at", -1).to_list(length=300)
+    live_games = await db.games.find({"status": {"$in": ["in_progress", "completed"]}}, {"_id": 0}).to_list(length=200)
+
+    merged: Dict[str, dict] = {}
+    for g in archived:
+        if g.get("id"):
+            merged[g["id"]] = g
+
+    now = datetime.utcnow()
+    for g in live_games:
+        g_id = g.get("id")
+        if not g_id:
+            continue
+        players = g.get("players", [])
+        host_id = g.get("host_id", "")
+        host_player = next((p for p in players if p.get("id") == host_id), None)
+        merged[g_id] = {
+            "id": g_id,
+            "name": g.get("name", "Game Night"),
+            "host_name": host_player.get("name", "Host") if host_player else "Host",
+            "created_at": g.get("created_at"),
+            "started_at": g.get("started_at") or g.get("created_at"),
+            "ended_at": g.get("completed_at") or (now.isoformat() if g.get("status") == "in_progress" else g.get("last_activity_at")),
+            "status": g.get("status", "in_progress"),
+            "scoring_rule": g.get("scoring_rule", "highest_wins"),
+            "players_count": len(players),
+            "rounds_count": len(g.get("rounds", [])),
+            "spectators_count": len(g.get("spectators", [])),
+        }
+
+    history = []
+    for item in merged.values():
+        s_str = item.get("started_at") or item.get("created_at")
+        e_str = item.get("ended_at") or item.get("completed_at") or s_str
+        duration_sec = 0
+        if s_str and e_str:
+            try:
+                s_dt = datetime.fromisoformat(str(s_str).replace("Z", "+00:00")).replace(tzinfo=None)
+                e_dt = datetime.fromisoformat(str(e_str).replace("Z", "+00:00")).replace(tzinfo=None)
+                duration_sec = max(0, int((e_dt - s_dt).total_seconds()))
+            except Exception:
+                duration_sec = 0
+
+        history.append({
+            "id": item["id"],
+            "name": item.get("name", "Game Night"),
+            "host_name": item.get("host_name", "Host"),
+            "scoring_rule": item.get("scoring_rule", "highest_wins"),
+            "started_at": s_str,
+            "ended_at": e_str,
+            "duration_seconds": duration_sec,
+            "rounds_count": item.get("rounds_count", 0),
+            "players_count": item.get("players_count", 0),
+            "spectators_count": item.get("spectators_count", 0),
+            "status": item.get("status", "completed"),
+        })
+
+    history.sort(key=lambda x: str(x.get("started_at") or ""), reverse=True)
+    return {
+        "summary": {
+            "total_matches": len(history),
+            "total_rounds": sum(h["rounds_count"] for h in history),
+            "total_players": sum(h["players_count"] for h in history),
+            "total_audience": sum(h["spectators_count"] for h in history),
+        },
+        "history": history,
+    }
+
 
 @app.get("/api/admin/games/active", dependencies=[Depends(verify_admin)])
 async def get_active_games():
