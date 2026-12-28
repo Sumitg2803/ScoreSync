@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { MobileContainer } from '../components/MobileContainer';
 import type { ScoringRule, ScoreEntryMode } from '../types/game';
 import { useGameStore } from '../store/useGameStore';
-import { ArrowLeft, ArrowRight, Gamepad2, Trophy, ArrowDown, HelpCircle, User, Crown, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Gamepad2, Trophy, ArrowDown, HelpCircle, User, Crown, Users, Sparkles } from 'lucide-react';
 import { GameControllerAccent } from '../components/Illustrations';
 
 export const CreateGameScreen: React.FC = () => {
@@ -13,7 +13,7 @@ export const CreateGameScreen: React.FC = () => {
   const [gameName, setGameName] = useState('Friday Game Night');
   const [hostName, setHostName] = useState('');
   const [scoringRule, setScoringRule] = useState<ScoringRule>('highest_wins');
-  const [scoreEntryMode, setScoreEntryMode] = useState<ScoreEntryMode>('host');
+  const [scoreEntryMode, setScoreEntryMode] = useState<ScoreEntryMode | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleCreate = async () => {
@@ -23,6 +23,10 @@ export const CreateGameScreen: React.FC = () => {
     }
     if (!hostName.trim()) {
       alert('Please enter your name');
+      return;
+    }
+    if (!scoreEntryMode) {
+      alert('Please choose who enters scores');
       return;
     }
     try {
@@ -163,16 +167,36 @@ export const CreateGameScreen: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setScoreEntryMode('player')}
-                  className={`p-3.5 rounded-2xl border-2 flex flex-col items-center justify-center text-center transition-all cursor-pointer ${
+                  className={`relative p-3.5 rounded-2xl border-2 flex flex-col items-center justify-center text-center transition-all cursor-pointer ${
                     scoreEntryMode === 'player'
                       ? 'bg-purple-700 text-white border-purple-700 shadow-md shadow-purple-500/25'
-                      : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+                      : 'bg-white text-slate-700 border-purple-200 hover:border-purple-300'
                   }`}
                 >
+                  <span
+                    className={`absolute -top-2.5 right-2.5 text-[9px] font-black uppercase tracking-wide px-2 py-0.5 rounded-full shadow-xs ${
+                      scoreEntryMode === 'player'
+                        ? 'bg-amber-300 text-purple-950'
+                        : 'bg-purple-100 text-purple-700 border border-purple-200'
+                    }`}
+                  >
+                    Most Fun
+                  </span>
                   <Users className={`w-5 h-5 mb-1.5 ${scoreEntryMode === 'player' ? 'text-amber-300' : 'text-purple-600'}`} />
                   <span className="text-xs font-bold leading-tight">Each Player<br />Enters Own</span>
                 </button>
               </div>
+
+              {/* Friendly Reassuring Callout for Each Player Enters Own (hidden if Host Classic is chosen) */}
+              {scoreEntryMode !== 'host' && (
+                <div className="mt-3 p-3 rounded-2xl bg-purple-50/90 border border-purple-200/80 flex items-start gap-2.5">
+                  <Sparkles className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
+                  <p className="text-[11px] text-purple-950/90 font-medium leading-relaxed">
+                    <span className="font-bold text-purple-800">&ldquo;Don&apos;t fear cheating!&rdquo;</span>{' '}
+                    With Host approval, auto-penalties &amp; live room voting, nobody gets away with fake scores. Give me one chance over Classic Mode — you&apos;ll love it!
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -181,7 +205,7 @@ export const CreateGameScreen: React.FC = () => {
         <div className="relative pt-6">
           <button
             onClick={handleCreate}
-            disabled={!gameName.trim() || !hostName.trim() || isLoading}
+            disabled={!gameName.trim() || !hostName.trim() || !scoreEntryMode || isLoading}
             className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-base shadow-lg shadow-purple-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             <span>{isLoading ? 'Creating...' : 'Create Game'}</span>
