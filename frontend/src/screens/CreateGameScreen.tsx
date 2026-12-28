@@ -187,11 +187,16 @@ export const CreateGameScreen: React.FC = () => {
                 </button>
               </div>
 
-              {/* Friendly Reassuring Callout for Each Player Enters Own (hidden if Host Classic is chosen) */}
+              {/* Friendly Reassuring Speech-Bubble Callout pointing from Each Player Enters Own */}
               {scoreEntryMode !== 'host' && (
-                <div className="mt-3 p-3 rounded-2xl bg-purple-50/90 border border-purple-200/80 flex items-start gap-2.5">
-                  <Sparkles className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
-                  <p className="text-[11px] text-purple-950/90 font-medium leading-relaxed">
+                <div className="relative mt-3.5 p-3 rounded-2xl bg-purple-50/90 border border-purple-200/80 flex items-start gap-2.5">
+                  {/* Upward speech-bubble pointer aligned under the right card */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute -top-[7px] right-[23%] w-3 h-3 rotate-45 bg-purple-50 border-l border-t border-purple-200/80"
+                  />
+                  <Sparkles className="w-4 h-4 text-purple-600 shrink-0 mt-0.5 relative z-10" />
+                  <p className="text-[11px] text-purple-950/90 font-medium leading-relaxed relative z-10">
                     <span className="font-bold text-purple-800">&ldquo;Don&apos;t fear cheating!&rdquo;</span>{' '}
                     With Host approval, auto-penalties &amp; live room voting, nobody gets away with fake scores. Give me one chance over Classic Mode — you&apos;ll love it!
                   </p>
