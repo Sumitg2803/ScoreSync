@@ -28,9 +28,9 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full flex justify-center items-center p-0 sm:py-6 bg-[#EBE4F7]/80">
+    <div className="min-h-[100dvh] w-full flex justify-center items-stretch sm:items-center p-0 sm:py-6 bg-[#EBE4F7]/80">
       <div
-        className={`w-full max-w-[420px] min-h-screen sm:min-h-[840px] sm:max-h-[880px] sm:rounded-[36px] overflow-hidden flex flex-col relative shadow-2xl transition-all ${
+        className={`w-full sm:max-w-[420px] min-h-[100dvh] sm:min-h-[840px] sm:max-h-[880px] sm:rounded-[36px] overflow-hidden flex flex-col relative sm:shadow-2xl transition-all ${
           dark
             ? 'bg-[#0E0620] text-white'
             : 'bg-gradient-to-b from-[#FAF7FF] via-[#F4EEFD] to-[#ECE2FA] text-[#1E1B4B]'
