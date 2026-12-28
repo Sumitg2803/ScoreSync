@@ -2372,11 +2372,15 @@ async def purge_storage(req: PurgeStorageRequest, request: Request):
     elif req.purge_type == "completed_older_than_days":
         days = max(1, req.days or 30)
         cutoff = (now - timedelta(days=days)).isoformat()
-        res = await db.games.delete_many({
+        res_games = await db.games.delete_many({
             "status": "completed",
             "created_at": {"$lt": cutoff}
         })
-        deleted_count = res.deleted_count
+        res_hist = await db.match_history.delete_many({
+            "status": "completed",
+            "created_at": {"$lt": cutoff}
+        })
+        deleted_count = res_games.deleted_count + res_hist.deleted_count
     else:
         raise HTTPException(status_code=400, detail="Invalid purge_type. Use 'stale_games' or 'completed_older_than_days'")
 
