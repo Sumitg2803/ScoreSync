@@ -244,6 +244,26 @@ manager = ConnectionManager()
 # Background Task to auto-clean games with 1 hour of inactivity
 import asyncio
 
+async def _archive_game_for_analytics(db, game: dict):
+    """Preserve lightweight match summary in db.match_history so Platform Analytics never drops to 0 when expired rooms are cleaned up."""
+    if not game or not game.get("id"):
+        return
+    # Skip empty waiting rooms that were never started and have 0 rounds
+    if game.get("status") == "waiting" and not game.get("rounds"):
+        return
+    summary = {
+        "id": game["id"],
+        "created_at": game.get("created_at") or datetime.utcnow().isoformat(),
+        "completed_at": game.get("completed_at"),
+        "status": game.get("status", "completed"),
+        "scoring_rule": game.get("scoring_rule", "highest_wins"),
+        "players_count": len(game.get("players", [])),
+        "rounds_count": len(game.get("rounds", [])),
+        "spectators_count": len(game.get("spectators", [])),
+    }
+    await db.match_history.update_one({"id": game["id"]}, {"$set": summary}, upsert=True)
+
+
 async def auto_clean_expired_games_loop():
     while True:
         try:
@@ -257,8 +277,9 @@ async def auto_clean_expired_games_loop():
                 # 1. Completed games inactive for > 1 hour
                 if game.get("status") == "completed" and game.get("completed_at"):
                     try:
-                        completed_dt = datetime.fromisoformat(game["completed_at"])
+                        completed_dt = datetime.fromisoformat(game["completed_at"].replace("Z", "+00:00")).replace(tzinfo=None)
                         if now - completed_dt > timedelta(hours=1):
+                            await _archive_game_for_analytics(db, game)
                             await db.games.delete_one({"id": game["id"]})
                             continue
                     except Exception:
@@ -268,8 +289,9 @@ async def auto_clean_expired_games_loop():
                 last_act = game.get("last_activity_at") or game.get("created_at")
                 if last_act:
                     try:
-                        act_dt = datetime.fromisoformat(last_act)
+                        act_dt = datetime.fromisoformat(last_act.replace("Z", "+00:00")).replace(tzinfo=None)
                         if now - act_dt > timedelta(hours=2):
+                            await _archive_game_for_analytics(db, game)
                             await db.games.delete_one({"id": game["id"]})
                     except Exception:
                         pass
@@ -441,6 +463,7 @@ async def join_game(game_id: str, req: JoinGameRequest):
 
     game.last_activity_at = datetime.utcnow().isoformat()
     await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+    await _archive_game_for_analytics(db, game.dict())
 
     game_res = game.dict()
     del game_res["host_token"]
@@ -616,6 +639,7 @@ async def perform_host_transfer(game: GameModel, new_host: PlayerModel, db):
 
     game.last_activity_at = datetime.utcnow().isoformat()
     await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+    await _archive_game_for_analytics(db, game.dict())
 
     game_res = game.dict()
     del game_res["host_token"]
@@ -734,6 +758,7 @@ async def leave_game(game_id: str, player_id: str):
 
     game.last_activity_at = datetime.utcnow().isoformat()
     await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+    await _archive_game_for_analytics(db, game.dict())
 
     game_res = game.dict()
     del game_res["host_token"]
@@ -1138,6 +1163,7 @@ async def add_round(game_id: str, req: AddRoundRequest, x_host_token: Optional[s
     game.last_activity_at = datetime.utcnow().isoformat()
 
     await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+    await _archive_game_for_analytics(db, game.dict())
 
     game_res = game.dict()
     del game_res["host_token"]
@@ -1404,6 +1430,7 @@ async def complete_game(game_id: str, x_host_token: Optional[str] = Header(None)
     game.last_activity_at = datetime.utcnow().isoformat()
 
     await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+    await _archive_game_for_analytics(db, game.dict())
 
     game_res = game.dict()
     del game_res["host_token"]
@@ -1438,6 +1465,7 @@ async def play_again(game_id: str, x_host_token: Optional[str] = Header(None)):
         p.cheated_count = 0
 
     await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+    await _archive_game_for_analytics(db, game.dict())
 
     game_res = game.dict()
     del game_res["host_token"]
@@ -1966,17 +1994,40 @@ async def get_analytics(
         start_time = datetime(2020, 1, 1)
 
     start_iso = start_time.isoformat()
-    cursor = db.games.find({"created_at": {"$gte": start_iso}}).sort("created_at", 1)
-    games_list = await cursor.to_list(length=1000)
+    live_cursor = db.games.find({"created_at": {"$gte": start_iso}}).sort("created_at", 1)
+    live_games = await live_cursor.to_list(length=1000)
+
+    history_cursor = db.match_history.find({"created_at": {"$gte": start_iso}}).sort("created_at", 1)
+    archived_games = await history_cursor.to_list(length=5000)
+
+    # Merge archived + live games (live db.games overrides archived summary if still present)
+    merged_by_id: Dict[str, dict] = {}
+    for g in archived_games:
+        if g.get("id"):
+            merged_by_id[g["id"]] = g
+    for g in live_games:
+        if g.get("id"):
+            merged_by_id[g["id"]] = g
+
+    games_list = sorted(merged_by_id.values(), key=lambda x: x.get("created_at", ""))
 
     total_games = len(games_list)
     completed_games = sum(1 for g in games_list if g.get("status") == "completed")
     in_progress_games = sum(1 for g in games_list if g.get("status") == "in_progress")
     waiting_games = sum(1 for g in games_list if g.get("status") == "waiting")
 
-    total_players = sum(len(g.get("players", [])) for g in games_list)
-    total_rounds = sum(len(g.get("rounds", [])) for g in games_list)
-    total_spectators = sum(len(g.get("spectators", [])) for g in games_list)
+    def _p_count(g: dict) -> int:
+        return g["players_count"] if "players_count" in g else len(g.get("players", []))
+
+    def _r_count(g: dict) -> int:
+        return g["rounds_count"] if "rounds_count" in g else len(g.get("rounds", []))
+
+    def _s_count(g: dict) -> int:
+        return g["spectators_count"] if "spectators_count" in g else len(g.get("spectators", []))
+
+    total_players = sum(_p_count(g) for g in games_list)
+    total_rounds = sum(_r_count(g) for g in games_list)
+    total_spectators = sum(_s_count(g) for g in games_list)
 
     rule_counts = {"highest_wins": 0, "lowest_wins": 0}
     for g in games_list:
@@ -2006,8 +2057,8 @@ async def get_analytics(
         if key not in bucket_map:
             bucket_map[key] = {"label": key, "games": 0, "players": 0, "rounds": 0}
         bucket_map[key]["games"] += 1
-        bucket_map[key]["players"] += len(g.get("players", []))
-        bucket_map[key]["rounds"] += len(g.get("rounds", []))
+        bucket_map[key]["players"] += _p_count(g)
+        bucket_map[key]["rounds"] += _r_count(g)
 
     timeline = list(bucket_map.values())
 
