@@ -13,7 +13,11 @@ import { ToastContainer } from '../components/ToastContainer';
 import { SoundToggleButton } from '../components/SoundToggleButton';
 import { soundEffects } from '../utils/soundEffects';
 import { FloatingReactionsCanvas, EmojiReactionDock } from '../components/EmojiReactions';
-import { Crown, Plus, BarChart2, CheckCircle2, Edit3, QrCode, LogOut, Eye, Settings, Lock } from 'lucide-react';
+import { GameTimerBadge } from '../components/GameTimerBadge';
+import { PlayerRoundEvaluationPanel } from '../components/PlayerRoundEvaluationPanel';
+import { RoundSparkleOverlay } from '../components/RoundSparkleOverlay';
+import { EditDisputeOverlay } from '../components/EditDisputeOverlay';
+import { Crown, Plus, BarChart2, CheckCircle2, Edit3, QrCode, LogOut, Eye, Settings, Lock, Flag, Gavel } from 'lucide-react';
 
 export const HostDashboardScreen: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -30,8 +34,12 @@ export const HostDashboardScreen: React.FC = () => {
   const fetchGame = useGameStore((state) => state.fetchGame);
   const setAdmissionLock = useGameStore((state) => state.setAdmissionLock);
   const updateAccessSettings = useGameStore((state) => state.updateAccessSettings);
+  const openRoundEntry = useGameStore((state) => state.openRoundEntry);
+  const escalateEditDispute = useGameStore((state) => state.escalateEditDispute);
   const connectWebSocket = useGameStore((state) => state.connectWebSocket);
   const toasts = useGameStore((state) => state.toasts);
+  const isPlayerEntryMode = currentGame?.score_entry_mode === 'player';
+  const pendingDispute = currentGame?.pending_edit_dispute;
 
   const [isAddSheetOpen, setIsAddSheetOpen] = useState(false);
   const [isEditSheetOpen, setIsEditSheetOpen] = useState(false);
@@ -164,6 +172,8 @@ export const HostDashboardScreen: React.FC = () => {
 
             {/* Right Action Chips */}
             <div className="flex items-center gap-1.5 shrink-0">
+              <GameTimerBadge startedAt={currentGame?.started_at} dark />
+
               {/* Corner Game ID & QR button (Locked when both restricted) */}
               {isRoomLocked ? (
                 <div
@@ -295,6 +305,46 @@ export const HostDashboardScreen: React.FC = () => {
               </div>
             ))}
           </div>
+
+          {/* Player-Entry Mode: Active Round Evaluation Panel */}
+          {isPlayerEntryMode && currentGame?.active_round_entry && (
+            <PlayerRoundEvaluationPanel game={currentGame} />
+          )}
+
+          {/* Player-Entry Mode: Edit Score Approval / Escalation Card */}
+          {isPlayerEntryMode && pendingDispute && (
+            <div className="mt-4 p-4 rounded-2xl bg-amber-950/40 border border-amber-500/40 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
+                  <Gavel className="w-4 h-4" />
+                  <span>Edit Approval • Round {pendingDispute.round_number}</span>
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200">
+                  {pendingDispute.status === 'awaiting_room_vote'
+                    ? 'Room Vote Active'
+                    : pendingDispute.status === 'declined_by_player'
+                    ? 'Declined by Player'
+                    : 'Awaiting Player'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-200 font-semibold">
+                {pendingDispute.target_player_name}: {pendingDispute.old_score} → {pendingDispute.new_score}
+              </p>
+              {pendingDispute.status !== 'awaiting_room_vote' ? (
+                <button
+                  type="button"
+                  onClick={() => escalateEditDispute()}
+                  className="w-full py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer transition"
+                >
+                  Move Decision to Rest of Players (Room Vote)
+                </button>
+              ) : (
+                <p className="text-[11px] text-purple-300 font-semibold">
+                  Other players are voting on this dispute ({Object.keys(pendingDispute.votes || {}).length} voted)...
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Floating Reactions Canvas */}
@@ -308,17 +358,28 @@ export const HostDashboardScreen: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
-            <button
-              onClick={handleOpenAddSheet}
-              className="py-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-sm shadow-lg shadow-purple-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer hover:shadow-purple-600/50"
-            >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
-              <span>Add Round</span>
-            </button>
+            {isPlayerEntryMode ? (
+              <button
+                onClick={openRoundEntry}
+                disabled={Boolean(currentGame?.active_round_entry)}
+                className="py-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-sm shadow-lg shadow-purple-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer hover:shadow-purple-600/50 disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <Flag className="w-4 h-4 stroke-[2.5]" />
+                <span>{currentGame?.active_round_entry ? 'Evaluating...' : 'Round Complete'}</span>
+              </button>
+            ) : (
+              <button
+                onClick={handleOpenAddSheet}
+                className="py-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-sm shadow-lg shadow-purple-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer hover:shadow-purple-600/50"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+                <span>Add Round</span>
+              </button>
+            )}
 
             <button
               onClick={handleOpenEditSheet}
-              disabled={rounds.length === 0}
+              disabled={rounds.length === 0 || Boolean(currentGame?.pending_edit_dispute)}
               className="py-3.5 px-4 rounded-2xl bg-slate-800 text-slate-200 font-bold text-sm border border-slate-700/80 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Edit3 className="w-4 h-4 text-indigo-400 stroke-[2.2]" />
@@ -342,6 +403,9 @@ export const HostDashboardScreen: React.FC = () => {
           players={rankings.map(r => r.player)}
           onSave={handleSaveRound}
         />
+
+        <RoundSparkleOverlay />
+        <EditDisputeOverlay />
 
         {/* Edit Round Bottom Sheet */}
         <EditRoundSheet

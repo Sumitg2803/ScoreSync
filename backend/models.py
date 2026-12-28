@@ -1,9 +1,10 @@
 from pydantic import BaseModel, Field
-from typing import List, Dict, Optional, Literal
+from typing import List, Dict, Optional, Literal, Any
 from datetime import datetime
 
 ScoringRule = Literal["highest_wins", "lowest_wins"]
 GameStatus = Literal["waiting", "in_progress", "completed"]
+ScoreEntryMode = Literal["host", "player"]
 
 class PlayerModel(BaseModel):
     id: str
@@ -12,6 +13,7 @@ class PlayerModel(BaseModel):
     joined_at: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
     joined_at_round: int = 1  # tracks which round the player joined in
     device_token: Optional[str] = None  # Persistent device lock token
+    cheated_count: int = 0  # Hidden backend anti-cheat counter
 
 class RoundModel(BaseModel):
     round_number: int
@@ -26,14 +28,24 @@ class AuditEditModel(BaseModel):
     old_scores: Dict[str, float]
     new_scores: Dict[str, float]
 
+class PenaltyConfigModel(BaseModel):
+    proposed_penalty: float = 5.0
+    penalty_votes: Dict[str, bool] = {}  # player_id -> agree (True/False)
+    proposed_multiplier: float = 2.0  # 1 (no increase), 2, 3, 4, or custom
+    multiplier_votes: Dict[str, bool] = {}  # player_id -> agree (True/False)
+    locked: bool = False
+
 class GameModel(BaseModel):
     id: str  # 6-character code (e.g. A7K9D2)
     name: str
     host_id: str
     host_token: str  # secure token for host authentication
     scoring_rule: ScoringRule = "highest_wins"
+    score_entry_mode: ScoreEntryMode = "host"
+    round_time_limit: int = 60  # seconds for player score entry
     status: GameStatus = "waiting"
     created_at: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
+    started_at: Optional[str] = None  # UTC ISO timestamp when game actually started
     completed_at: Optional[str] = None
     last_activity_at: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
     admission_locked: bool = False  # True when host is actively adding or editing round scores
@@ -43,16 +55,56 @@ class GameModel(BaseModel):
     rounds: List[RoundModel] = []
     audit_history: List[AuditEditModel] = []
     spectators: List[str] = []  # List of spectator device tokens
+    penalty_config: PenaltyConfigModel = Field(default_factory=PenaltyConfigModel)
+    active_round_entry: Optional[Dict[str, Any]] = None
+    pending_edit_dispute: Optional[Dict[str, Any]] = None
 
 # Request & Response Schemas
 class CreateGameRequest(BaseModel):
     name: str
     scoring_rule: ScoringRule = "highest_wins"
+    score_entry_mode: ScoreEntryMode = "host"
     host_name: Optional[str] = "Host"
 
 class UpdateAccessSettingsRequest(BaseModel):
     allow_players: bool
     allow_viewers: bool
+
+class UpdateRoundTimerRequest(BaseModel):
+    round_time_limit: int
+
+class ProposePenaltyRequest(BaseModel):
+    proposed_penalty: Optional[float] = None
+    proposed_multiplier: Optional[float] = None
+
+class VotePenaltyRequest(BaseModel):
+    vote_type: Literal["penalty", "multiplier"]
+    agree: bool
+    device_token: Optional[str] = None
+
+class SubmitPlayerScoreRequest(BaseModel):
+    score: float
+    device_token: Optional[str] = None
+
+class RevokePlayerScoreRequest(BaseModel):
+    device_token: Optional[str] = None
+
+class ReviewPlayerScoreRequest(BaseModel):
+    player_id: str
+    decision: Literal["approve", "decline"]
+
+class HostFillTimeoutRequest(BaseModel):
+    player_id: str
+    score: float
+    apply_penalty: bool = False
+
+class EditDisputeRespondRequest(BaseModel):
+    decision: Literal["approve", "decline"]
+    device_token: str
+
+class EditDisputeVoteRequest(BaseModel):
+    support: Literal["host", "player"]
+    device_token: Optional[str] = None
 
 class JoinGameRequest(BaseModel):
     player_name: str
@@ -130,4 +182,3 @@ class CreateAnnouncementRequest(BaseModel):
 class ChangePasswordRequest(BaseModel):
     old_password: str
     new_password: str
-

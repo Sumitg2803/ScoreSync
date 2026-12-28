@@ -9,6 +9,10 @@ import { ToastContainer } from '../components/ToastContainer';
 import { SoundToggleButton } from '../components/SoundToggleButton';
 import { soundEffects } from '../utils/soundEffects';
 import { FloatingReactionsCanvas, EmojiReactionDock } from '../components/EmojiReactions';
+import { GameTimerBadge } from '../components/GameTimerBadge';
+import { PlayerScoreDrawer } from '../components/PlayerScoreDrawer';
+import { EditDisputeOverlay } from '../components/EditDisputeOverlay';
+import { RoundSparkleOverlay } from '../components/RoundSparkleOverlay';
 import { ArrowLeft, Crown, BarChart3, QrCode, LogOut, Eye, Lock } from 'lucide-react';
 import { motion } from 'framer-motion';
 
@@ -210,6 +214,8 @@ export const LeaderboardScreen: React.FC = () => {
             </button>
 
             <div className="flex items-center gap-1.5">
+              <GameTimerBadge startedAt={currentGame?.started_at} />
+
               {/* Corner Game ID & QR button (Locked when both restricted) */}
               {isRoomLocked ? (
                 <div
@@ -409,6 +415,10 @@ export const LeaderboardScreen: React.FC = () => {
           }
           confirmText={isSpectator ? 'Yes, Exit' : 'Yes, Exit Game'}
         />
+
+        <PlayerScoreDrawer />
+        <EditDisputeOverlay />
+        <RoundSparkleOverlay />
       </div>
     </MobileContainer>
   );

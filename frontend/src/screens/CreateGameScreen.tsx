@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MobileContainer } from '../components/MobileContainer';
-import type { ScoringRule } from '../types/game';
+import type { ScoringRule, ScoreEntryMode } from '../types/game';
 import { useGameStore } from '../store/useGameStore';
-import { ArrowLeft, ArrowRight, Gamepad2, Trophy, ArrowDown, HelpCircle, User } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Gamepad2, Trophy, ArrowDown, HelpCircle, User, Crown, Users } from 'lucide-react';
 import { GameControllerAccent } from '../components/Illustrations';
 
 export const CreateGameScreen: React.FC = () => {
@@ -13,6 +13,7 @@ export const CreateGameScreen: React.FC = () => {
   const [gameName, setGameName] = useState('Friday Game Night');
   const [hostName, setHostName] = useState('');
   const [scoringRule, setScoringRule] = useState<ScoringRule>('highest_wins');
+  const [scoreEntryMode, setScoreEntryMode] = useState<ScoreEntryMode>('host');
   const [isLoading, setIsLoading] = useState(false);
 
   const handleCreate = async () => {
@@ -26,7 +27,7 @@ export const CreateGameScreen: React.FC = () => {
     }
     try {
       setIsLoading(true);
-      const newGame = await createGame(gameName.trim(), scoringRule, hostName.trim());
+      const newGame = await createGame(gameName.trim(), scoringRule, hostName.trim(), scoreEntryMode);
       navigate(`/game-created/${newGame.id}`);
     } catch (err: any) {
       alert(err.message || 'Failed to create game');
@@ -135,6 +136,41 @@ export const CreateGameScreen: React.FC = () => {
                     </div>
                   </div>
                   <span className="text-xs font-bold leading-tight">Lowest<br />Score Wins</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Score Entry Mode Choice */}
+            <div>
+              <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2.5">
+                Who Enters Scores?
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setScoreEntryMode('host')}
+                  className={`p-3.5 rounded-2xl border-2 flex flex-col items-center justify-center text-center transition-all cursor-pointer ${
+                    scoreEntryMode === 'host'
+                      ? 'bg-purple-700 text-white border-purple-700 shadow-md shadow-purple-500/25'
+                      : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <Crown className={`w-5 h-5 mb-1.5 ${scoreEntryMode === 'host' ? 'text-amber-300' : 'text-purple-600'}`} />
+                  <span className="text-xs font-bold leading-tight">Host Enters<br />All Scores</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setScoreEntryMode('player')}
+                  className={`p-3.5 rounded-2xl border-2 flex flex-col items-center justify-center text-center transition-all cursor-pointer ${
+                    scoreEntryMode === 'player'
+                      ? 'bg-purple-700 text-white border-purple-700 shadow-md shadow-purple-500/25'
+                      : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <Users className={`w-5 h-5 mb-1.5 ${scoreEntryMode === 'player' ? 'text-amber-300' : 'text-purple-600'}`} />
+                  <span className="text-xs font-bold leading-tight">Each Player<br />Enters Own</span>
                 </button>
               </div>
             </div>

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { GameState, ScoringRule, Player, PlayerRanking } from '../types/game';
+import type { GameState, ScoringRule, ScoreEntryMode, Player, PlayerRanking } from '../types/game';
 import { apiRequest, WS_BASE, getOrCreateDeviceToken } from '../services/api';
 import { soundEffects } from '../utils/soundEffects';
 
@@ -36,16 +36,31 @@ interface GameStore {
   toasts: { id: string; type: 'player_joined' | 'player_left' | 'info'; message: string }[];
   hostRoulette: HostRouletteState | null;
   latestReaction: { id: string; emoji: string; timestamp: number } | null;
+  roundCelebration: { roundNumber: number; timestamp: number } | null;
   maintenance: MaintenanceInfo | null;
 
   // Actions
   setMaintenance: (maintenance: MaintenanceInfo | null) => void;
+  dismissRoundCelebration: () => void;
   addToast: (type: 'player_joined' | 'player_left' | 'info', message: string) => void;
   removeToast: (id: string) => void;
   setGame: (game: GameState) => void;
   setCurrentPlayer: (playerId: string, isHost?: boolean) => void;
   fetchGame: (gameId: string) => Promise<GameState>;
-  createGame: (name: string, scoringRule: ScoringRule, hostName?: string) => Promise<GameState>;
+  createGame: (name: string, scoringRule: ScoringRule, hostName?: string, scoreEntryMode?: ScoreEntryMode) => Promise<GameState>;
+  setRoundTimer: (seconds: number) => Promise<void>;
+  proposePenalty: (proposedPenalty?: number, proposedMultiplier?: number) => Promise<void>;
+  votePenalty: (voteType: 'penalty' | 'multiplier', agree: boolean) => Promise<void>;
+  openRoundEntry: () => Promise<void>;
+  fetchMyCheatStatus: () => Promise<{ is_flagged: boolean; next_penalty: number; base_penalty: number; multiplier: number; scoring_rule: string } | null>;
+  submitPlayerScore: (score: number) => Promise<void>;
+  revokePlayerScore: () => Promise<void>;
+  reviewPlayerScore: (playerId: string, decision: 'approve' | 'decline') => Promise<void>;
+  hostFillTimeoutScore: (playerId: string, score: number, applyPenalty: boolean) => Promise<void>;
+  finalizePlayerRound: () => Promise<void>;
+  respondEditDispute: (decision: 'approve' | 'decline') => Promise<void>;
+  escalateEditDispute: () => Promise<void>;
+  voteEditDispute: (support: 'host' | 'player') => Promise<void>;
   joinGame: (gameId: string, playerName: string) => Promise<Player>;
   joinAsSpectator: (gameId: string) => Promise<GameState>;
   leaveGame: () => Promise<void>;
@@ -85,9 +100,11 @@ export const useGameStore = create<GameStore>()(
       toasts: [],
       hostRoulette: null,
       latestReaction: null,
+      roundCelebration: null,
       maintenance: null,
 
       setMaintenance: (maintenance) => set({ maintenance }),
+      dismissRoundCelebration: () => set({ roundCelebration: null }),
 
       addToast: (type, message) => {
         // Prevent duplicate toasts within a short window
@@ -118,10 +135,15 @@ export const useGameStore = create<GameStore>()(
         return data;
       },
 
-      createGame: async (name: string, scoringRule: ScoringRule, hostName = 'Host') => {
+      createGame: async (name: string, scoringRule: ScoringRule, hostName = 'Host', scoreEntryMode: ScoreEntryMode = 'host') => {
         const data = await apiRequest('/api/games/create', {
           method: 'POST',
-          body: JSON.stringify({ name, scoring_rule: scoringRule, host_name: hostName }),
+          body: JSON.stringify({
+            name,
+            scoring_rule: scoringRule,
+            score_entry_mode: scoreEntryMode,
+            host_name: hostName,
+          }),
         });
 
         localStorage.setItem('scoresync_host_token', data.host_token);
@@ -136,6 +158,138 @@ export const useGameStore = create<GameStore>()(
 
         get().connectWebSocket(data.id);
         return data;
+      },
+
+      setRoundTimer: async (seconds: number) => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/round-timer`, {
+          method: 'POST',
+          body: JSON.stringify({ round_time_limit: seconds }),
+        });
+        set({ currentGame: data });
+      },
+
+      proposePenalty: async (proposedPenalty?: number, proposedMultiplier?: number) => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/propose-penalty`, {
+          method: 'POST',
+          body: JSON.stringify({
+            proposed_penalty: proposedPenalty,
+            proposed_multiplier: proposedMultiplier,
+          }),
+        });
+        set({ currentGame: data });
+      },
+
+      votePenalty: async (voteType: 'penalty' | 'multiplier', agree: boolean) => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const deviceToken = getOrCreateDeviceToken();
+        const data = await apiRequest(`/api/games/${currentGame.id}/vote-penalty`, {
+          method: 'POST',
+          body: JSON.stringify({ vote_type: voteType, agree, device_token: deviceToken }),
+        });
+        set({ currentGame: data });
+      },
+
+      openRoundEntry: async () => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/open-entry`, {
+          method: 'POST',
+        });
+        set({ currentGame: data });
+      },
+
+      fetchMyCheatStatus: async () => {
+        const { currentGame } = get();
+        if (!currentGame) return null;
+        const deviceToken = getOrCreateDeviceToken();
+        return apiRequest(`/api/games/${currentGame.id}/my-cheat-status?device_token=${encodeURIComponent(deviceToken)}`);
+      },
+
+      submitPlayerScore: async (score: number) => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const deviceToken = getOrCreateDeviceToken();
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/submit-score`, {
+          method: 'POST',
+          body: JSON.stringify({ score, device_token: deviceToken }),
+        });
+        set({ currentGame: data });
+      },
+
+      revokePlayerScore: async () => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const deviceToken = getOrCreateDeviceToken();
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/revoke-score`, {
+          method: 'POST',
+          body: JSON.stringify({ device_token: deviceToken }),
+        });
+        set({ currentGame: data });
+      },
+
+      reviewPlayerScore: async (playerId: string, decision: 'approve' | 'decline') => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/review-score`, {
+          method: 'POST',
+          body: JSON.stringify({ player_id: playerId, decision }),
+        });
+        set({ currentGame: data });
+      },
+
+      hostFillTimeoutScore: async (playerId: string, score: number, applyPenalty: boolean) => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/host-fill-timeout`, {
+          method: 'POST',
+          body: JSON.stringify({ player_id: playerId, score, apply_penalty: applyPenalty }),
+        });
+        set({ currentGame: data });
+      },
+
+      finalizePlayerRound: async () => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/finalize`, {
+          method: 'POST',
+        });
+        set({ currentGame: data });
+      },
+
+      respondEditDispute: async (decision: 'approve' | 'decline') => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const deviceToken = getOrCreateDeviceToken();
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/edit-respond`, {
+          method: 'POST',
+          body: JSON.stringify({ decision, device_token: deviceToken }),
+        });
+        set({ currentGame: data });
+      },
+
+      escalateEditDispute: async () => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/edit-escalate`, {
+          method: 'POST',
+        });
+        set({ currentGame: data });
+      },
+
+      voteEditDispute: async (support: 'host' | 'player') => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const deviceToken = getOrCreateDeviceToken();
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/edit-vote`, {
+          method: 'POST',
+          body: JSON.stringify({ support, device_token: deviceToken }),
+        });
+        set({ currentGame: data });
       },
 
       joinGame: async (gameId: string, playerName: string) => {
@@ -419,6 +573,32 @@ export const useGameStore = create<GameStore>()(
             if (data.event === 'SPECTATOR_COUNT_CHANGED') {
               if (typeof data.meta?.spectator_count === 'number') {
                 set({ spectatorCount: data.meta.spectator_count });
+              }
+            }
+
+            if (data.event === 'ROUND_COMPLETED_CELEBRATION' && data.meta?.round_number) {
+              soundEffects.playRoundSaved();
+              set({
+                roundCelebration: {
+                  roundNumber: data.meta.round_number,
+                  timestamp: Date.now(),
+                },
+              });
+              setTimeout(() => {
+                if (get().roundCelebration) {
+                  set({ roundCelebration: null });
+                }
+              }, 2200);
+            }
+
+            if (data.event === 'EDIT_DISPUTE_RESOLVED' && data.meta) {
+              const { currentPlayerId, addToast } = get();
+              if (data.meta.outcome === 'host_won' && data.meta.target_player_id === currentPlayerId) {
+                addToast('info', data.meta.taunt || '😏 Nice try! Better staying honest next time — penalty applied!');
+              } else if (data.meta.outcome === 'player_won') {
+                addToast('info', '⚖️ Majority sided with the player — score kept unchanged!');
+              } else if (data.meta.outcome === 'approved') {
+                addToast('info', '✅ Score edit approved by player.');
               }
             }
 

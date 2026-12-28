@@ -19,6 +19,9 @@ from .models import (
     GameModel, PlayerModel, RoundModel, AuditEditModel,
     CreateGameRequest, JoinGameRequest, AddRoundRequest, EditRoundRequest,
     JoinSpectatorRequest, UpdateAccessSettingsRequest,
+    UpdateRoundTimerRequest, ProposePenaltyRequest, VotePenaltyRequest,
+    SubmitPlayerScoreRequest, RevokePlayerScoreRequest, ReviewPlayerScoreRequest,
+    HostFillTimeoutRequest, EditDisputeRespondRequest, EditDisputeVoteRequest,
     FeedbackModel, CreateFeedbackRequest, UpdateFeedbackStatusRequest,
     MaintenanceConfigModel, UpdateMaintenanceRequest,
     PurgeStorageRequest, BroadcastAlertRequest, CreateAnnouncementRequest,
@@ -37,6 +40,29 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+def serialize_public_game(game: GameModel) -> dict:
+    """Strips private host_token and hidden cheated_count tags before returning or broadcasting"""
+    res = game.dict()
+    res.pop("host_token", None)
+    for p in res.get("players", []):
+        p.pop("cheated_count", None)
+    res["leaderboard"] = calculate_leaderboard(game)
+    res["spectator_count"] = len(game.spectators)
+    return res
+
+
+def compute_player_penalty(game: GameModel, player: PlayerModel) -> float:
+    """Computes base or escalated penalty for a player based on hidden cheated_count"""
+    base = float(game.penalty_config.proposed_penalty or 0)
+    if base <= 0:
+        return 0.0
+    mult = float(game.penalty_config.proposed_multiplier or 1)
+    if mult <= 1 or player.cheated_count <= 1:
+        return base
+    # 1st decline -> base, 2nd decline -> base * mult, 3rd -> base * (mult ** 2)
+    return round(base * (mult ** (player.cheated_count - 1)), 2)
+
 
 def generate_game_id() -> str:
     # 6-character clean alphanumeric code without confusing characters (0, O, 1, I)
@@ -298,6 +324,7 @@ async def create_game(req: CreateGameRequest):
         host_id=host_id,
         host_token=host_token,
         scoring_rule=req.scoring_rule,
+        score_entry_mode=req.score_entry_mode,
         status="waiting",
         players=[host_player],
         rounds=[],
@@ -350,12 +377,7 @@ async def get_game(
             await db.games.delete_one({"id": game.id})
             raise HTTPException(status_code=410, detail="Game expired due to inactivity")
 
-    res = game.dict()
-    # Mask private host_token from public player read-calls
-    del res["host_token"]
-    res["leaderboard"] = calculate_leaderboard(game)
-    res["spectator_count"] = len(game.spectators)
-    return res
+    return serialize_public_game(game)
 
 @app.post("/api/games/{game_id}/join")
 async def join_game(game_id: str, req: JoinGameRequest):
@@ -737,16 +759,349 @@ async def start_game(game_id: str, x_host_token: Optional[str] = Header(None)):
     db = get_database()
     
     game = GameModel(**game_dict)
+    if game.score_entry_mode == "player":
+        total_players = max(1, len(game.players))
+        p_yes = sum(1 for v in game.penalty_config.penalty_votes.values() if v)
+        m_yes = sum(1 for v in game.penalty_config.multiplier_votes.values() if v)
+        if p_yes <= total_players / 2 or m_yes <= total_players / 2:
+            raise HTTPException(
+                status_code=400,
+                detail="Both penalty points and repeat-cheat multiplier must pass >50% player vote before starting."
+            )
+        game.penalty_config.locked = True
+
     game.status = "in_progress"
+    game.started_at = datetime.utcnow().isoformat() + "Z"
     game.last_activity_at = datetime.utcnow().isoformat()
 
     await db.games.update_one({"id": game.id}, {"$set": game.dict()})
 
-    game_res = game.dict()
-    del game_res["host_token"]
-    game_res["leaderboard"] = calculate_leaderboard(game)
-
+    game_res = serialize_public_game(game)
     await manager.broadcast_game_update(game.id, "GAME_STARTED", game_res)
+    return game_res
+
+
+# ----------------- Player-Entry Mode: Waiting Room Timer & Penalty Voting -----------------
+
+@app.post("/api/games/{game_id}/round-timer")
+async def set_round_timer(game_id: str, req: UpdateRoundTimerRequest, x_host_token: Optional[str] = Header(None)):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    game.round_time_limit = max(10, min(600, int(req.round_time_limit)))
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": {"round_time_limit": game.round_time_limit, "last_activity_at": game.last_activity_at}})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "ROUND_TIMER_UPDATED", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/propose-penalty")
+async def propose_penalty(game_id: str, req: ProposePenaltyRequest, x_host_token: Optional[str] = Header(None)):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    if game.status != "waiting":
+        raise HTTPException(status_code=400, detail="Penalty rules cannot be changed after game starts.")
+
+    if req.proposed_penalty is not None:
+        game.penalty_config.proposed_penalty = max(0.0, float(req.proposed_penalty))
+        game.penalty_config.penalty_votes = {game.host_id: True}
+    if req.proposed_multiplier is not None:
+        game.penalty_config.proposed_multiplier = max(1.0, float(req.proposed_multiplier))
+        game.penalty_config.multiplier_votes = {game.host_id: True}
+
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": {"penalty_config": game.penalty_config.dict(), "last_activity_at": game.last_activity_at}})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "PENALTY_PROPOSED", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/vote-penalty")
+async def vote_penalty(
+    game_id: str,
+    req: VotePenaltyRequest,
+    x_host_token: Optional[str] = Header(None),
+):
+    db = get_database()
+    game_dict = await db.games.find_one({"id": game_id.upper()})
+    if not game_dict:
+        raise HTTPException(status_code=404, detail="Game not found")
+    game = GameModel(**game_dict)
+    if game.status != "waiting":
+        raise HTTPException(status_code=400, detail="Penalty voting is closed once the game starts.")
+
+    voter = None
+    if x_host_token and hmac.compare_digest(x_host_token, game.host_token):
+        voter = next((p for p in game.players if p.id == game.host_id), None)
+    elif req.device_token:
+        voter = next((p for p in game.players if p.device_token and p.device_token == req.device_token), None)
+    if not voter:
+        raise HTTPException(status_code=403, detail="Only joined waiting-room players can vote.")
+
+    if req.vote_type == "penalty":
+        game.penalty_config.penalty_votes[voter.id] = req.agree
+    else:
+        game.penalty_config.multiplier_votes[voter.id] = req.agree
+
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": {"penalty_config": game.penalty_config.dict(), "last_activity_at": game.last_activity_at}})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "PENALTY_VOTED", game_res)
+    return game_res
+
+
+# ----------------- Player-Entry Mode: Round Submission, Revoke, Approve/Decline & Finalize -----------------
+
+@app.post("/api/games/{game_id}/rounds/open-entry")
+async def open_round_entry(game_id: str, x_host_token: Optional[str] = Header(None)):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    if game.score_entry_mode != "player":
+        raise HTTPException(status_code=400, detail="This game is in Host Score Entry mode.")
+    if game.active_round_entry:
+        return serialize_public_game(game)
+
+    now = datetime.utcnow()
+    expires = now + timedelta(seconds=game.round_time_limit or 60)
+    game.active_round_entry = {
+        "round_number": len(game.rounds) + 1,
+        "started_at": now.isoformat() + "Z",
+        "expires_at": expires.isoformat() + "Z",
+        "submissions": {}
+    }
+    game.last_activity_at = now.isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": {"active_round_entry": game.active_round_entry, "last_activity_at": game.last_activity_at}})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "ROUND_ENTRY_OPENED", game_res)
+    return game_res
+
+
+@app.get("/api/games/{game_id}/my-cheat-status")
+async def get_my_cheat_status(game_id: str, device_token: str = Query(...)):
+    """Private endpoint so only the tagged player sees the caring ScoreSync anti-cheat warning"""
+    db = get_database()
+    game_dict = await db.games.find_one({"id": game_id.upper()})
+    if not game_dict:
+        raise HTTPException(status_code=404, detail="Game not found")
+    game = GameModel(**game_dict)
+    player = next((p for p in game.players if p.device_token and p.device_token == device_token), None)
+    if not player:
+        return {"is_flagged": False, "next_penalty": float(game.penalty_config.proposed_penalty or 0), "multiplier": float(game.penalty_config.proposed_multiplier or 1)}
+
+    base = float(game.penalty_config.proposed_penalty or 0)
+    mult = float(game.penalty_config.proposed_multiplier or 1)
+    # Next penalty if declined again
+    if player.cheated_count > 0:
+        next_pen = round(base * (mult ** player.cheated_count), 2) if mult > 1 else base
+    else:
+        next_pen = base
+    return {
+        "is_flagged": player.cheated_count > 0,
+        "next_penalty": next_pen,
+        "base_penalty": base,
+        "multiplier": mult,
+        "scoring_rule": game.scoring_rule
+    }
+
+
+@app.post("/api/games/{game_id}/rounds/submit-score")
+async def submit_player_score(
+    game_id: str,
+    req: SubmitPlayerScoreRequest,
+    x_host_token: Optional[str] = Header(None),
+):
+    db = get_database()
+    game_dict = await db.games.find_one({"id": game_id.upper()})
+    if not game_dict:
+        raise HTTPException(status_code=404, detail="Game not found")
+    game = GameModel(**game_dict)
+    if not game.active_round_entry:
+        raise HTTPException(status_code=400, detail="No round score entry is currently open.")
+
+    player = None
+    if x_host_token and hmac.compare_digest(x_host_token, game.host_token):
+        player = next((p for p in game.players if p.id == game.host_id), None)
+    elif req.device_token:
+        player = next((p for p in game.players if p.device_token and p.device_token == req.device_token), None)
+    if not player:
+        raise HTTPException(status_code=403, detail="Unauthorized player.")
+
+    submissions = game.active_round_entry.setdefault("submissions", {})
+    existing = submissions.get(player.id)
+    is_host_player = player.id == game.host_id
+
+    if not is_host_player:
+        # Check countdown expiry unless player is re-entering after being declined
+        expires_dt = _parse_utc(game.active_round_entry.get("expires_at"))
+        was_declined = existing and existing.get("status") == "declined"
+        if not was_declined and expires_dt and datetime.utcnow() > expires_dt:
+            raise HTTPException(status_code=400, detail="Time is up! Host will enter your score.")
+
+    raw_score = float(req.score)
+    penalty_applied = 0.0
+    if existing and existing.get("status") == "declined" and not is_host_player:
+        penalty_applied = compute_player_penalty(game, player)
+
+    final_score = raw_score
+    if penalty_applied > 0:
+        final_score = (raw_score - penalty_applied) if game.scoring_rule == "highest_wins" else (raw_score + penalty_applied)
+
+    submissions[player.id] = {
+        "raw_score": raw_score,
+        "penalty_applied": penalty_applied,
+        "final_score": round(final_score, 2),
+        "status": "approved" if is_host_player else "pending",
+        "host_entered": False,
+        "submitted_at": datetime.utcnow().isoformat() + "Z"
+    }
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": {"active_round_entry": game.active_round_entry, "last_activity_at": game.last_activity_at}})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "ROUND_SUBMISSION_UPDATED", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/revoke-score")
+async def revoke_player_score(
+    game_id: str,
+    req: RevokePlayerScoreRequest,
+    x_host_token: Optional[str] = Header(None),
+):
+    db = get_database()
+    game_dict = await db.games.find_one({"id": game_id.upper()})
+    if not game_dict:
+        raise HTTPException(status_code=404, detail="Game not found")
+    game = GameModel(**game_dict)
+    if not game.active_round_entry:
+        raise HTTPException(status_code=400, detail="No round score entry is currently open.")
+
+    player = None
+    if x_host_token and hmac.compare_digest(x_host_token, game.host_token):
+        player = next((p for p in game.players if p.id == game.host_id), None)
+    elif req.device_token:
+        player = next((p for p in game.players if p.device_token and p.device_token == req.device_token), None)
+
+    if not player:
+        raise HTTPException(status_code=403, detail="Unauthorized.")
+
+    submissions = game.active_round_entry.setdefault("submissions", {})
+    existing = submissions.get(player.id)
+    if existing and existing.get("status") == "declined":
+        raise HTTPException(status_code=400, detail="Declined scores must be re-submitted.")
+
+    submissions[player.id] = {
+        "raw_score": 0,
+        "penalty_applied": 0,
+        "final_score": 0,
+        "status": "revoked",
+        "host_entered": False,
+        "submitted_at": datetime.utcnow().isoformat() + "Z"
+    }
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": {"active_round_entry": game.active_round_entry, "last_activity_at": game.last_activity_at}})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "ROUND_SUBMISSION_UPDATED", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/review-score")
+async def review_player_score(game_id: str, req: ReviewPlayerScoreRequest, x_host_token: Optional[str] = Header(None)):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    if not game.active_round_entry:
+        raise HTTPException(status_code=400, detail="No round score entry is open.")
+
+    submissions = game.active_round_entry.setdefault("submissions", {})
+    sub = submissions.get(req.player_id)
+    if not sub or sub.get("status") not in ["pending", "approved"]:
+        raise HTTPException(status_code=400, detail="Player has no pending score to review.")
+
+    if req.decision == "approve":
+        sub["status"] = "approved"
+    else:
+        sub["status"] = "declined"
+        target_player = next((p for p in game.players if p.id == req.player_id), None)
+        if target_player:
+            target_player.cheated_count += 1
+
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "ROUND_SUBMISSION_UPDATED", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/host-fill-timeout")
+async def host_fill_timeout_score(game_id: str, req: HostFillTimeoutRequest, x_host_token: Optional[str] = Header(None)):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    if not game.active_round_entry:
+        raise HTTPException(status_code=400, detail="No round score entry is open.")
+
+    target_player = next((p for p in game.players if p.id == req.player_id), None)
+    if not target_player:
+        raise HTTPException(status_code=404, detail="Player not found.")
+
+    raw_score = float(req.score)
+    penalty = 0.0
+    if req.apply_penalty:
+        target_player.cheated_count += 1
+        penalty = compute_player_penalty(game, target_player)
+
+    final_score = raw_score
+    if penalty > 0:
+        final_score = (raw_score - penalty) if game.scoring_rule == "highest_wins" else (raw_score + penalty)
+
+    submissions = game.active_round_entry.setdefault("submissions", {})
+    submissions[target_player.id] = {
+        "raw_score": raw_score,
+        "penalty_applied": penalty,
+        "final_score": round(final_score, 2),
+        "status": "approved",
+        "host_entered": True,
+        "submitted_at": datetime.utcnow().isoformat() + "Z"
+    }
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "ROUND_SUBMISSION_UPDATED", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/finalize")
+async def finalize_player_round(game_id: str, x_host_token: Optional[str] = Header(None)):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    if not game.active_round_entry:
+        raise HTTPException(status_code=400, detail="No open round entry to finalize.")
+
+    submissions = game.active_round_entry.get("submissions", {})
+    for p in game.players:
+        sub = submissions.get(p.id)
+        if not sub or sub.get("status") != "approved":
+            raise HTTPException(status_code=400, detail=f"Waiting for {p.name}'s score to be approved.")
+
+    round_number = int(game.active_round_entry.get("round_number", len(game.rounds) + 1))
+    final_scores = {p.id: float(submissions[p.id]["final_score"]) for p in game.players}
+
+    game.rounds.append(RoundModel(round_number=round_number, scores=final_scores))
+    game.active_round_entry = None
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(
+        game.id,
+        "ROUND_COMPLETED_CELEBRATION",
+        game_res,
+        meta={"round_number": round_number}
+    )
     return game_res
 
 @app.post("/api/games/{game_id}/rounds")
@@ -775,7 +1130,7 @@ async def add_round(game_id: str, req: AddRoundRequest, x_host_token: Optional[s
 
 @app.put("/api/games/{game_id}/rounds/{round_number}")
 async def edit_round(game_id: str, round_number: int, req: EditRoundRequest, x_host_token: Optional[str] = Header(None)):
-    """Historical round editing with audit history"""
+    """Historical round editing: direct in host mode, player-approval + anti-cheat vote in player mode"""
     game_dict = await verify_host_token(game_id.upper(), x_host_token)
     db = get_database()
 
@@ -785,6 +1140,55 @@ async def edit_round(game_id: str, round_number: int, req: EditRoundRequest, x_h
         raise HTTPException(status_code=404, detail="Round not found")
 
     old_scores = dict(target_round.scores)
+
+    if game.score_entry_mode == "player":
+        if game.pending_edit_dispute:
+            raise HTTPException(status_code=400, detail="An edit approval is already in progress.")
+
+        # Apply host's own score change directly if any
+        if game.host_id in req.scores:
+            target_round.scores[game.host_id] = float(req.scores[game.host_id])
+
+        # Find first non-host player whose score changed
+        changed_player = None
+        for p in game.players:
+            if p.id == game.host_id:
+                continue
+            new_val = float(req.scores.get(p.id, old_scores.get(p.id, 0)))
+            old_val = float(old_scores.get(p.id, 0))
+            if new_val != old_val:
+                changed_player = (p, old_val, new_val)
+                break
+
+        if not changed_player:
+            # Only host score changed (or no changes)
+            if req.note is not None:
+                target_round.note = req.note
+            game.last_activity_at = datetime.utcnow().isoformat()
+            await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+            game_res = serialize_public_game(game)
+            await manager.broadcast_game_update(game.id, "ROUND_EDITED", game_res)
+            return game_res
+
+        p_obj, old_val, new_val = changed_player
+        game.pending_edit_dispute = {
+            "id": secrets.token_hex(4),
+            "round_number": round_number,
+            "target_player_id": p_obj.id,
+            "target_player_name": p_obj.name,
+            "old_score": old_val,
+            "new_score": new_val,
+            "status": "awaiting_player",
+            "votes": {},
+            "created_at": datetime.utcnow().isoformat() + "Z"
+        }
+        game.last_activity_at = datetime.utcnow().isoformat()
+        await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+        game_res = serialize_public_game(game)
+        await manager.broadcast_game_update(game.id, "EDIT_APPROVAL_REQUESTED", game_res)
+        return game_res
+
+    # Standard Host Mode edit
     target_round.scores = req.scores
     if req.note is not None:
         target_round.note = req.note
@@ -800,11 +1204,168 @@ async def edit_round(game_id: str, round_number: int, req: EditRoundRequest, x_h
 
     await db.games.update_one({"id": game.id}, {"$set": game.dict()})
 
-    game_res = game.dict()
-    del game_res["host_token"]
-    game_res["leaderboard"] = calculate_leaderboard(game)
-
+    game_res = serialize_public_game(game)
     await manager.broadcast_game_update(game.id, "ROUND_EDITED", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/edit-respond")
+async def respond_edit_dispute(game_id: str, req: EditDisputeRespondRequest):
+    db = get_database()
+    game_dict = await db.games.find_one({"id": game_id.upper()})
+    if not game_dict:
+        raise HTTPException(status_code=404, detail="Game not found")
+    game = GameModel(**game_dict)
+    dispute = game.pending_edit_dispute
+    if not dispute:
+        raise HTTPException(status_code=400, detail="No pending edit approval.")
+
+    player = next((p for p in game.players if p.device_token and p.device_token == req.device_token), None)
+    if not player or player.id != dispute.get("target_player_id"):
+        raise HTTPException(status_code=403, detail="Only the affected player can respond.")
+
+    if req.decision == "approve":
+        target_round = next((r for r in game.rounds if r.round_number == dispute["round_number"]), None)
+        if target_round:
+            old_scores = dict(target_round.scores)
+            target_round.scores[player.id] = float(dispute["new_score"])
+            game.audit_history.append(AuditEditModel(
+                round_number=dispute["round_number"],
+                edited_by=game.host_id,
+                old_scores=old_scores,
+                new_scores=dict(target_round.scores)
+            ))
+        game.pending_edit_dispute = None
+        game.last_activity_at = datetime.utcnow().isoformat()
+        await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+        game_res = serialize_public_game(game)
+        await manager.broadcast_game_update(
+            game.id,
+            "EDIT_DISPUTE_RESOLVED",
+            game_res,
+            meta={"outcome": "approved", "target_player_id": player.id}
+        )
+        return game_res
+
+    dispute["status"] = "declined_by_player"
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": {"pending_edit_dispute": dispute, "last_activity_at": game.last_activity_at}})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "EDIT_DISPUTE_UPDATED", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/edit-escalate")
+async def escalate_edit_dispute(game_id: str, x_host_token: Optional[str] = Header(None)):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    dispute = game.pending_edit_dispute
+    if not dispute:
+        raise HTTPException(status_code=400, detail="No pending edit dispute to escalate.")
+
+    dispute["status"] = "awaiting_room_vote"
+    dispute["votes"] = {}
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": {"pending_edit_dispute": dispute, "last_activity_at": game.last_activity_at}})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "EDIT_VOTE_STARTED", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/edit-vote")
+async def vote_edit_dispute(
+    game_id: str,
+    req: EditDisputeVoteRequest,
+    x_host_token: Optional[str] = Header(None),
+):
+    db = get_database()
+    game_dict = await db.games.find_one({"id": game_id.upper()})
+    if not game_dict:
+        raise HTTPException(status_code=404, detail="Game not found")
+    game = GameModel(**game_dict)
+    dispute = game.pending_edit_dispute
+    if not dispute or dispute.get("status") != "awaiting_room_vote":
+        raise HTTPException(status_code=400, detail="No active room vote right now.")
+
+    voter = None
+    if x_host_token and hmac.compare_digest(x_host_token, game.host_token):
+        voter = next((p for p in game.players if p.id == game.host_id), None)
+    elif req.device_token:
+        voter = next((p for p in game.players if p.device_token and p.device_token == req.device_token), None)
+    if not voter or voter.id == dispute.get("target_player_id"):
+        raise HTTPException(status_code=403, detail="You are not eligible to vote on this dispute.")
+
+    votes = dispute.setdefault("votes", {})
+    votes[voter.id] = req.support
+
+    eligible_ids = [p.id for p in game.players if p.id != dispute.get("target_player_id")]
+    eligible_count = max(1, len(eligible_ids))
+    host_votes = sum(1 for pid, v in votes.items() if pid in eligible_ids and v == "host")
+    player_votes = sum(1 for pid, v in votes.items() if pid in eligible_ids and v == "player")
+
+    outcome = None
+    if host_votes > eligible_count / 2:
+        outcome = "host_won"
+    elif player_votes > eligible_count / 2:
+        outcome = "player_won"
+    elif len(votes) >= eligible_count:
+        outcome = "player_won" if player_votes >= host_votes else "host_won"
+
+    if outcome == "host_won":
+        target_player = next((p for p in game.players if p.id == dispute["target_player_id"]), None)
+        penalty = 0.0
+        if target_player:
+            target_player.cheated_count += 1
+            penalty = compute_player_penalty(game, target_player)
+        new_score = float(dispute["new_score"])
+        final_score = (new_score - penalty) if game.scoring_rule == "highest_wins" else (new_score + penalty)
+
+        target_round = next((r for r in game.rounds if r.round_number == dispute["round_number"]), None)
+        if target_round:
+            old_scores = dict(target_round.scores)
+            target_round.scores[dispute["target_player_id"]] = round(final_score, 2)
+            game.audit_history.append(AuditEditModel(
+                round_number=dispute["round_number"],
+                edited_by=game.host_id,
+                old_scores=old_scores,
+                new_scores=dict(target_round.scores)
+            ))
+        game.pending_edit_dispute = None
+        game.last_activity_at = datetime.utcnow().isoformat()
+        await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+        game_res = serialize_public_game(game)
+        await manager.broadcast_game_update(
+            game.id,
+            "EDIT_DISPUTE_RESOLVED",
+            game_res,
+            meta={
+                "outcome": "host_won",
+                "target_player_id": dispute["target_player_id"],
+                "taunt": "😏 Nice try! Better staying honest next time — penalty applied!"
+            }
+        )
+        return game_res
+
+    elif outcome == "player_won":
+        # Majority sided with player: keep old score, no penalty
+        target_id = dispute["target_player_id"]
+        game.pending_edit_dispute = None
+        game.last_activity_at = datetime.utcnow().isoformat()
+        await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+        game_res = serialize_public_game(game)
+        await manager.broadcast_game_update(
+            game.id,
+            "EDIT_DISPUTE_RESOLVED",
+            game_res,
+            meta={"outcome": "player_won", "target_player_id": target_id}
+        )
+        return game_res
+
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": {"pending_edit_dispute": dispute, "last_activity_at": game.last_activity_at}})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "EDIT_VOTE_UPDATED", game_res)
     return game_res
 
 @app.post("/api/games/{game_id}/complete")
@@ -835,14 +1396,21 @@ async def play_again(game_id: str, x_host_token: Optional[str] = Header(None)):
     game = GameModel(**game_dict)
     game.status = "waiting"
     game.rounds = []
+    game.started_at = None
     game.completed_at = None
     game.audit_history = []
+    game.active_round_entry = None
+    game.pending_edit_dispute = None
+    game.penalty_config.penalty_votes = {}
+    game.penalty_config.multiplier_votes = {}
+    game.penalty_config.locked = False
     game.last_activity_at = datetime.utcnow().isoformat()
 
-    # Retain all players for the fresh match, resetting their starting round to 1
+    # Retain all players for the fresh match, resetting their starting round to 1 and cheat counter
     for p in game.players:
         p.joined_at_round = 1
         p.connected = True
+        p.cheated_count = 0
 
     await db.games.update_one({"id": game.id}, {"$set": game.dict()})
 
@@ -1909,10 +2477,7 @@ async def game_websocket_endpoint(
         game_dict = await db.games.find_one({"id": game_id.upper()})
         if game_dict:
             game = GameModel(**game_dict)
-            game_res = game.dict()
-            del game_res["host_token"]
-            game_res["leaderboard"] = calculate_leaderboard(game)
-            game_res["spectator_count"] = len(game.spectators)
+            game_res = serialize_public_game(game)
             sync_msg = {
                 "event": "SYNC_STATE",
                 "game": game_res,

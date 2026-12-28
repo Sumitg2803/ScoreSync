@@ -2,6 +2,8 @@ export type ScoringRule = 'highest_wins' | 'lowest_wins';
 
 export type GameStatus = 'waiting' | 'in_progress' | 'completed';
 
+export type ScoreEntryMode = 'host' | 'player';
+
 export interface Player {
   id: string;
   name: string;
@@ -18,18 +20,60 @@ export interface RoundScore {
 
 export interface Round {
   roundNumber: number;
+  round_number?: number;
   scores: Record<string, number>; // playerId -> score
   timestamp: string;
   note?: string;
+}
+
+export interface PenaltyConfig {
+  proposed_penalty: number;
+  penalty_votes: Record<string, boolean>;
+  proposed_multiplier: number;
+  multiplier_votes: Record<string, boolean>;
+  locked: boolean;
+}
+
+export interface PlayerSubmission {
+  raw_score: number;
+  penalty_applied: number;
+  final_score: number;
+  status: 'pending' | 'approved' | 'declined' | 'revoked' | 'timed_out';
+  host_entered?: boolean;
+  submitted_at?: string;
+}
+
+export interface ActiveRoundEntry {
+  round_number: number;
+  started_at: string;
+  expires_at: string;
+  submissions: Record<string, PlayerSubmission>;
+}
+
+export interface EditDispute {
+  id: string;
+  round_number: number;
+  target_player_id: string;
+  target_player_name: string;
+  old_score: number;
+  new_score: number;
+  status: 'awaiting_player' | 'declined_by_player' | 'awaiting_room_vote';
+  votes: Record<string, 'host' | 'player'>;
+  created_at: string;
 }
 
 export interface GameState {
   id: string; // 6-character code e.g. A7K9D2
   name: string;
   hostId: string;
+  host_id?: string;
   scoringRule: ScoringRule;
+  scoring_rule?: ScoringRule;
+  score_entry_mode?: ScoreEntryMode;
+  round_time_limit?: number;
   status: GameStatus;
   createdAt: string;
+  started_at?: string | null;
   completedAt?: string;
   admission_locked?: boolean;
   allow_players?: boolean;
@@ -38,6 +82,9 @@ export interface GameState {
   spectator_count?: number;
   players: Player[];
   rounds: Round[];
+  penalty_config?: PenaltyConfig;
+  active_round_entry?: ActiveRoundEntry | null;
+  pending_edit_dispute?: EditDispute | null;
 }
 
 export interface PlayerRanking {
