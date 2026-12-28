@@ -11,6 +11,7 @@ from pathlib import Path
 
 import time
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Depends, Header, Request, Query, status
+from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -145,11 +146,17 @@ class ConnectionManager:
 
         total_devices = sum(len(ws_list) for ws_list in self.active_rooms.values())
         active_rooms_conn = len([r for r, conns in self.active_rooms.items() if conns])
+        live_cutoff = (datetime.utcnow() - timedelta(seconds=35)).isoformat()
+        live_visitors = await db.site_visits.count_documents({
+            "is_live": True,
+            "last_seen_at": {"$gte": live_cutoff}
+        })
         return {
             "event": "ADMIN_LIVE_UPDATE",
             "active_games_count": len(results),
             "active_rooms_with_connections": active_rooms_conn,
             "total_connected_devices": total_devices,
+            "live_visitors": live_visitors,
             "active_games": results,
             "timestamp": datetime.utcnow().isoformat()
         }
@@ -1937,6 +1944,13 @@ async def get_system_metrics():
     total_connected_devices = sum(len(conns) for conns in manager.active_rooms.values())
     active_rooms_count = len(manager.active_rooms)
 
+    # 3b. Live qualified website visitors (>10s active, heartbeat within last 35s)
+    live_cutoff = (datetime.utcnow() - timedelta(seconds=35)).isoformat()
+    live_visitors_count = await db.site_visits.count_documents({
+        "is_live": True,
+        "last_seen_at": {"$gte": live_cutoff}
+    })
+
     # 4. Total games and feedbacks in DB
     total_games_count = await db.games.count_documents({})
     active_db_games = await db.games.count_documents({"status": {"$in": ["waiting", "in_progress"]}})
@@ -1957,6 +1971,7 @@ async def get_system_metrics():
         },
         "live": {
             "connected_devices": total_connected_devices,
+            "live_visitors": live_visitors_count,
             "active_rooms_with_connections": active_rooms_count,
             "active_db_games": active_db_games,
             "total_games_all_time": total_games_count
@@ -1967,6 +1982,59 @@ async def get_system_metrics():
         },
         "timestamp": datetime.utcnow().isoformat()
     }
+
+# ----------------- Website Visit Tracking (>10s Active Engagement) -----------------
+
+class SiteVisitRequest(BaseModel):
+    session_id: str
+
+@app.post("/api/analytics/visit")
+async def record_site_visit(req: SiteVisitRequest):
+    """Records a qualified website visit once a visitor spends >10s actively on the site."""
+    sid = (req.session_id or "").strip()[:80]
+    if not sid:
+        raise HTTPException(status_code=400, detail="session_id required")
+    db = get_database()
+    now_iso = datetime.utcnow().isoformat()
+    await db.site_visits.update_one(
+        {"session_id": sid},
+        {
+            "$setOnInsert": {"session_id": sid, "created_at": now_iso},
+            "$set": {"last_seen_at": now_iso, "is_live": True},
+        },
+        upsert=True,
+    )
+    asyncio.create_task(manager.broadcast_admin_update())
+    return {"ok": True}
+
+@app.post("/api/analytics/visit/heartbeat")
+async def heartbeat_site_visit(req: SiteVisitRequest):
+    """Keeps a qualified visitor marked live while their tab remains open and visible."""
+    sid = (req.session_id or "").strip()[:80]
+    if not sid:
+        return {"ok": False}
+    db = get_database()
+    now_iso = datetime.utcnow().isoformat()
+    await db.site_visits.update_one(
+        {"session_id": sid},
+        {"$set": {"last_seen_at": now_iso, "is_live": True}},
+    )
+    return {"ok": True}
+
+@app.post("/api/analytics/visit/leave")
+async def leave_site_visit(req: SiteVisitRequest):
+    """Marks a visitor offline immediately when they close/leave the browser."""
+    sid = (req.session_id or "").strip()[:80]
+    if not sid:
+        return {"ok": False}
+    db = get_database()
+    await db.site_visits.update_one(
+        {"session_id": sid},
+        {"$set": {"is_live": False}},
+    )
+    asyncio.create_task(manager.broadcast_admin_update())
+    return {"ok": True}
+
 
 # ----------------- Admin Analytics (1h, 1w, 1m, 1y, All) -----------------
 
@@ -2062,6 +2130,14 @@ async def get_analytics(
 
     timeline = list(bucket_map.values())
 
+    # Website visits stored in db.site_visits (only >10s active sessions)
+    visits_in_window = await db.site_visits.count_documents({"created_at": {"$gte": start_iso}})
+    visits_day_24h = await db.site_visits.count_documents({"created_at": {"$gte": (now - timedelta(days=1)).isoformat()}})
+    visits_week_1w = await db.site_visits.count_documents({"created_at": {"$gte": (now - timedelta(days=7)).isoformat()}})
+    visits_month_1m = await db.site_visits.count_documents({"created_at": {"$gte": (now - timedelta(days=30)).isoformat()}})
+    visits_year_1y = await db.site_visits.count_documents({"created_at": {"$gte": (now - timedelta(days=365)).isoformat()}})
+    visits_all_time = await db.site_visits.count_documents({})
+
     return {
         "time_window": window,
         "summary": {
@@ -2074,6 +2150,14 @@ async def get_analytics(
             "total_spectators": total_spectators,
             "avg_players_per_game": round(total_players / total_games, 1) if total_games else 0,
             "avg_rounds_per_game": round(total_rounds / total_games, 1) if total_games else 0
+        },
+        "visits": {
+            "total_in_window": visits_in_window,
+            "day_24h": visits_day_24h,
+            "week_1w": visits_week_1w,
+            "month_1m": visits_month_1m,
+            "year_1y": visits_year_1y,
+            "all_time": visits_all_time,
         },
         "rules": rule_counts,
         "timeline": timeline

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { WelcomeScreen } from './screens/WelcomeScreen';
 import { CreateGameScreen } from './screens/CreateGameScreen';
@@ -10,8 +11,89 @@ import { ResultsScreen } from './screens/ResultsScreen';
 
 import { HostRouletteOverlay } from './components/HostRouletteOverlay';
 import { MaintenanceOverlay } from './components/MaintenanceOverlay';
+import { API_BASE } from './services/api';
+
+function useWebsiteVisitTracker() {
+  useEffect(() => {
+    const SID_KEY = 'scoresync_visit_sid';
+    const QUALIFIED_KEY = 'scoresync_visit_qualified';
+    let sid = sessionStorage.getItem(SID_KEY);
+    if (!sid) {
+      sid = `vis_${Math.random().toString(36).slice(2, 11)}${Date.now().toString(36)}`;
+      sessionStorage.setItem(SID_KEY, sid);
+    }
+
+    let qualified = sessionStorage.getItem(QUALIFIED_KEY) === '1';
+    let activeMs = 0;
+    let lastTick = Date.now();
+    let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+
+    const sendJson = (path: string) => {
+      fetch(`${API_BASE}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: sid }),
+        keepalive: true,
+      }).catch(() => {});
+    };
+
+    const startHeartbeat = () => {
+      if (heartbeatTimer) return;
+      heartbeatTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          sendJson('/api/analytics/visit/heartbeat');
+        }
+      }, 15000);
+    };
+
+    if (qualified) {
+      // Tab refreshed after already qualifying: keep live status active
+      sendJson('/api/analytics/visit/heartbeat');
+      startHeartbeat();
+    }
+
+    // Count only visible foreground time towards the 10-second threshold
+    const checkTimer = setInterval(() => {
+      const now = Date.now();
+      const delta = now - lastTick;
+      lastTick = now;
+
+      if (qualified) return;
+      if (document.visibilityState === 'visible') {
+        activeMs += delta;
+        if (activeMs >= 10000) {
+          qualified = true;
+          sessionStorage.setItem(QUALIFIED_KEY, '1');
+          sendJson('/api/analytics/visit');
+          startHeartbeat();
+        }
+      }
+    }, 1000);
+
+    const handleLeave = () => {
+      if (!qualified) return;
+      try {
+        const blob = new Blob([JSON.stringify({ session_id: sid })], { type: 'application/json' });
+        navigator.sendBeacon(`${API_BASE}/api/analytics/visit/leave`, blob);
+      } catch {
+        // ignore unload errors
+      }
+    };
+
+    window.addEventListener('pagehide', handleLeave);
+    window.addEventListener('beforeunload', handleLeave);
+
+    return () => {
+      clearInterval(checkTimer);
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+      window.removeEventListener('pagehide', handleLeave);
+      window.removeEventListener('beforeunload', handleLeave);
+    };
+  }, []);
+}
 
 export function App() {
+  useWebsiteVisitTracker();
   return (
     <BrowserRouter>
       <MaintenanceOverlay />
