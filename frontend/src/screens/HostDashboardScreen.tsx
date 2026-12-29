@@ -392,7 +392,7 @@ export const HostDashboardScreen: React.FC = () => {
             className="w-full py-2.5 px-4 rounded-xl bg-slate-800/60 text-slate-400 font-semibold text-xs border border-slate-800 hover:bg-slate-800 hover:text-slate-200 transition flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Complete Game & View Results</span>
+            <span>End Match &amp; Show Winner</span>
           </button>
         </div>
 

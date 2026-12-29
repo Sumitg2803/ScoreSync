@@ -265,17 +265,17 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     <span>1. Creating &amp; Choosing Score Mode</span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
-                    Name your game, pick <strong>Highest Score Wins</strong> or <strong>Lowest Score Wins</strong>, and choose who enters scores: <strong>Host Enters</strong> (classic mode) or <strong>Each Player Enters</strong> (everyone submits their own score with a 30s, 60s, 90s, or custom timer). Then share the QR code or 6-character Game Code.
+                    Name your scoring room, pick <strong>Highest Score Wins</strong> or <strong>Lowest Score Wins</strong>, and choose who enters scores: <strong>Host Enters</strong> (classic mode) or <strong>Each Player Enters</strong> (everyone submits their own score with a 30s, 60s, 90s, or custom timer). Then share the QR code or 6-character Room Code.
                   </p>
                 </div>
 
                 <div className="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-xs space-y-1">
                   <div className="flex items-center gap-2 text-slate-900 font-bold text-xs">
                     <Users className="w-4 h-4 text-indigo-600" />
-                    <span>2. Waiting Room &amp; Penalty Agreement</span>
+                    <span>2. Room Lobby &amp; Penalty Voting Screen</span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
-                    In <strong>Each Player Enters</strong> mode, propose a fair-play <strong>Penalty</strong> (even 0) and a <strong>Repeat Multiplier</strong> (like x2, x3, x4, or no increase) before starting. Once more than half of the joined players vote yes, <strong>&quot;Start Game ▶&quot;</strong> unlocks!
+                    Wait for players to join in the <strong>Room Lobby</strong>, then tap <strong>&quot;Next: Penalty &amp; Multiplier Vote&quot;</strong>. On the voting screen, propose both a <strong>Penalty</strong> (even 0) and a <strong>Repeat Multiplier</strong> (1x, x2, x3, x4, or custom)—players cannot vote until you tap <strong>Propose</strong>, and you can tap <strong>Revoke</strong> anytime to edit. Once &gt;50% agree, <strong>&quot;Start Scoring ▶&quot;</strong> unlocks!
                   </p>
                 </div>
 
@@ -325,7 +325,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     <span>6. Crowning the Winner & Next Games</span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
-                    Tap <strong>"Complete Game"</strong> (with a comedy safeguard against misclicks) to reveal final champion standings with confetti. Tap <strong>"Play Again"</strong> to jump all connected friends straight back to the lobby for match #2, or <strong>"Home"</strong> to safely conclude the night.
+                    Tap <strong>&quot;End Match &amp; Show Winner&quot;</strong> to reveal final champion standings with confetti. Tap <strong>&quot;New Match&quot;</strong> to jump all connected friends straight back to the Room Lobby for match #2, or <strong>&quot;Home&quot;</strong> to safely conclude the night.
                   </p>
                 </div>
 
@@ -348,7 +348,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                       • 🟢 <strong>Both ON (Open):</strong> Anyone can choose to play or watch.<br />
                       • 🎮 <strong>Players Only:</strong> Spectator entry is blocked. Scanning the QR code goes straight to player name entry.<br />
                       • 👀 <strong>Audience Only:</strong> Player entry is closed. Scanning the QR code connects users as spectators.<br />
-                      • 🔒 <strong>Lock Room (Both OFF):</strong> Complete privacy lock. The Game Code and QR Code are disabled on every connected phone (Host, Players, and Viewers), blocking all new entries.
+                      • 🔒 <strong>Lock Room (Both OFF):</strong> Complete privacy lock. The Room Code and QR Code are disabled on every connected phone (Host, Players, and Viewers), blocking all new entries.
                     </p>
                   </div>
                 </div>
@@ -376,7 +376,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     <span>1. Instant Join (Zero Signup)</span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
-                    Enter the 6-character Game Code or use the built-in <strong>"Scan QR Code"</strong> camera scanner. Type your display name and you’re in. No accounts, passwords, or app downloads needed.
+                    Enter the 6-character Room Code or use the built-in <strong>&quot;Scan QR Code&quot;</strong> camera scanner. Type your display name and you’re in. No accounts, passwords, or app downloads needed.
                   </p>
                 </div>
 
@@ -479,7 +479,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     <span>1. Joining as Audience (Ongoing Games Only)</span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
-                    Audience entry is enabled for <strong>ongoing matches</strong>. Scan the host's QR code or enter the 6-character game code. When prompted, select <strong>"Join as Audience"</strong>. No player name is required and you instantly enter without waiting for host admission!
+                    Audience entry is enabled for <strong>ongoing matches</strong>. Scan the host&apos;s QR code or enter the 6-character Room Code. When prompted, select <strong>&quot;Watch Live (Audience)&quot;</strong>. No player name is required and you instantly enter without waiting for host admission!
                   </p>
                 </div>
 
@@ -520,10 +520,10 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                 <div className="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-xs space-y-1">
                   <div className="flex items-center gap-2 text-slate-900 font-bold text-xs">
                     <Trophy className="w-4 h-4 text-emerald-600" />
-                    <span>5. "Play Again" Holding Screen</span>
+                    <span>5. &quot;New Match&quot; Holding Screen</span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
-                    When the final leaderboard ends and the host taps <em>"Play Again"</em>, players return to the waiting lobby, while viewers see a holding screen: <em>"Game is not over yet, stay connected while next game start"</em>. The moment the host starts the next match, your screen snaps right back to live scoring!
+                    When the final leaderboard ends and the host taps <em>&quot;New Match&quot;</em>, players return to the Room Lobby, while viewers see a holding screen: <em>&quot;Match is not over yet, stay connected while next match starts&quot;</em>. The moment the host starts scoring the next match, your screen snaps right back to live scoring!
                   </p>
                 </div>
 
@@ -570,7 +570,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
               onClick={onClose}
               className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-xs shadow-md shadow-purple-600/30 active:scale-[0.98] transition cursor-pointer"
             >
-              Got it, let's play! 🚀
+              Got it, let&apos;s start! 🚀
             </button>
           </div>
 

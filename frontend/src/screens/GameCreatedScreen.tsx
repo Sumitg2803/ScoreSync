@@ -50,7 +50,7 @@ export const GameCreatedScreen: React.FC = () => {
       <div className="flex-1 flex flex-col justify-between p-6 pt-10 pb-8 text-center">
         {/* Top Header */}
         <div>
-          <h1 className="text-2xl font-extrabold text-[#1E1B4B]">Game Created!</h1>
+          <h1 className="text-2xl font-extrabold text-[#1E1B4B]">Scoring Room Created!</h1>
           <p className="text-xs text-slate-500 font-medium mt-1">Invite players to join using code or QR</p>
         </div>
 
@@ -72,12 +72,12 @@ export const GameCreatedScreen: React.FC = () => {
 
           {/* Game ID Badge */}
           <div className="mt-6 flex items-center gap-3 bg-white px-5 py-3 rounded-2xl border border-slate-100 shadow-sm">
-            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Game ID</span>
+            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Room Code</span>
             <span className="text-lg font-black tracking-widest text-[#1E1B4B]">{gameId}</span>
             <button
               onClick={handleCopyId}
               className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition cursor-pointer ml-1"
-              title="Copy Game ID"
+              title="Copy Room Code"
             >
               {copied ? <Check className="w-4 h-4 text-emerald-600 stroke-[2.5]" /> : <Copy className="w-4 h-4" />}
             </button>

@@ -137,7 +137,7 @@ export const CreateGameScreen: React.FC = () => {
               disabled={!isTimerValid || isLoading}
               className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-base shadow-lg shadow-purple-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
-              <span>{isLoading ? 'Creating...' : 'Generate Game Code & QR'}</span>
+              <span>{isLoading ? 'Creating...' : 'Generate Room Code & QR'}</span>
               <ArrowRight className="w-5 h-5 ml-1 stroke-[2.5]" />
             </button>
 
@@ -161,8 +161,8 @@ export const CreateGameScreen: React.FC = () => {
           </button>
 
           <div className="mt-4 mb-8">
-            <h1 className="text-2xl font-bold text-[#1E1B4B]">Create Game</h1>
-            <p className="text-sm text-slate-500 font-medium mt-1">Set up your game</p>
+            <h1 className="text-2xl font-bold text-[#1E1B4B]">Create Scoring Room</h1>
+            <p className="text-sm text-slate-500 font-medium mt-1">Set up your scoring room</p>
           </div>
 
           {/* Form Fields */}
@@ -189,7 +189,7 @@ export const CreateGameScreen: React.FC = () => {
             {/* Game Name Input */}
             <div>
               <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
-                Game Name
+                Room / Match Name
               </label>
               <div className="relative flex items-center">
                 <div className="absolute left-4 text-indigo-500">
@@ -199,7 +199,7 @@ export const CreateGameScreen: React.FC = () => {
                   type="text"
                   value={gameName}
                   onChange={(e) => setGameName(e.target.value)}
-                  placeholder="Friday Game Night"
+                  placeholder="e.g. Friday Uno Night"
                   className="w-full bg-white pl-12 pr-4 py-3.5 rounded-2xl border border-slate-200/80 text-[#1E1B4B] font-semibold placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 shadow-xs"
                 />
               </div>
@@ -321,7 +321,7 @@ export const CreateGameScreen: React.FC = () => {
             disabled={!gameName.trim() || !hostName.trim() || !scoreEntryMode || isLoading}
             className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-base shadow-lg shadow-purple-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
-            <span>{isLoading ? 'Creating...' : 'Create Game'}</span>
+            <span>{isLoading ? 'Creating...' : 'Create Scoring Room'}</span>
             <ArrowRight className="w-5 h-5 ml-1 stroke-[2.5]" />
           </button>
 

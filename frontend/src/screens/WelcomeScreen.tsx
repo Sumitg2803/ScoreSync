@@ -336,7 +336,7 @@ export const WelcomeScreen: React.FC = () => {
                 : 'bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white shadow-lg shadow-purple-600/30 active:scale-[0.98] cursor-pointer hover:shadow-purple-600/45'
             }`}
           >
-            <span>Create Game</span>
+            <span>Create Scoring Room</span>
             <ArrowRight className="w-5 h-5 ml-1 stroke-[2.5]" />
           </button>
 
@@ -351,7 +351,7 @@ export const WelcomeScreen: React.FC = () => {
             }`}
           >
             <Gamepad2 className={`w-5 h-5 stroke-[2.2] ${isMaintenanceActive ? 'text-neutral-500' : 'text-purple-700'}`} />
-            <span>Join Game</span>
+            <span>Join Scoring Room as Player</span>
           </button>
 
           {/* Join as Audience Button (Disabled & Black & White during maintenance) */}
@@ -365,7 +365,7 @@ export const WelcomeScreen: React.FC = () => {
             }`}
           >
             <Eye className={`w-5 h-5 stroke-[2.2] ${isMaintenanceActive ? 'text-neutral-500' : 'text-[#8625FF]'}`} />
-            <span>Join as Audience</span>
+            <span>Watch Live (Audience)</span>
           </button>
 
           {/* User Guide Pill Button */}
@@ -379,7 +379,7 @@ export const WelcomeScreen: React.FC = () => {
             }`}
           >
             <BookOpen className={`w-4 h-4 ${isMasterLocked ? 'text-neutral-500' : 'text-purple-700'}`} />
-            <span>How to Play • User Guide</span>
+            <span>How to Use • User Guide</span>
           </button>
 
           <GameControllerAccent className="absolute -bottom-8 -right-4" />

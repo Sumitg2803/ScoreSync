@@ -210,7 +210,7 @@ export const ResultsScreen: React.FC = () => {
               onClick={handlePlayAgain}
               className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-sm shadow-lg shadow-purple-600/30 active:scale-[0.98] transition-all cursor-pointer"
             >
-              Play Again
+              New Match
             </button>
           ) : (
             <div className="w-full py-3 px-4 rounded-2xl bg-indigo-50/80 border border-indigo-100 flex items-center justify-center gap-2 text-indigo-700 text-xs font-bold">

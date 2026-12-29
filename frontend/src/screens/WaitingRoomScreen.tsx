@@ -89,7 +89,7 @@ export const WaitingRoomScreen: React.FC = () => {
             <button
               onClick={() => setIsCancelModalOpen(true)}
               className="p-2 -ml-2 rounded-xl text-slate-700 hover:bg-white/60 transition cursor-pointer"
-              title={isHost ? 'Cancel Game' : 'Leave Room'}
+              title={isHost ? 'Close Room' : 'Leave Room'}
             >
               <ArrowLeft className="w-6 h-6 stroke-[2.5]" />
             </button>
@@ -118,7 +118,7 @@ export const WaitingRoomScreen: React.FC = () => {
           </div>
 
           <div className="text-center mt-1 mb-6">
-            <h1 className="text-2xl font-bold text-[#1E1B4B]">Waiting Room</h1>
+            <h1 className="text-2xl font-bold text-[#1E1B4B]">Room Lobby</h1>
             <p className="text-sm text-slate-500 font-medium mt-1">Waiting for more players...</p>
           </div>
 
@@ -163,7 +163,7 @@ export const WaitingRoomScreen: React.FC = () => {
               <div className="flex items-center gap-2.5">
                 <Lock className="w-4 h-4 text-amber-600 shrink-0" />
                 <div>
-                  <span className="text-[10px] font-bold text-amber-700 uppercase tracking-wider block">Game Code</span>
+                  <span className="text-[10px] font-bold text-amber-700 uppercase tracking-wider block">Room Code</span>
                   <span className="text-xs font-bold text-amber-900">Room Locked • Entries Disabled</span>
                 </div>
               </div>
@@ -174,13 +174,13 @@ export const WaitingRoomScreen: React.FC = () => {
           ) : (
             <div className="flex items-center justify-between bg-white px-5 py-3 rounded-2xl border border-slate-200/80 shadow-xs">
               <div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Game ID</span>
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Room Code</span>
                 <span className="text-base font-black tracking-widest text-[#1E1B4B]">{gameId}</span>
               </div>
               <button
                 onClick={handleCopyId}
                 className="p-2 rounded-xl text-indigo-600 hover:bg-indigo-50 transition cursor-pointer"
-                title="Copy Game ID"
+                title="Copy Room Code"
               >
                 {copied ? <Check className="w-4 h-4 text-emerald-600 stroke-[2.5]" /> : <Copy className="w-4 h-4" />}
               </button>
@@ -210,7 +210,7 @@ export const WaitingRoomScreen: React.FC = () => {
                 onClick={handleStartGame}
                 className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-base shadow-lg shadow-purple-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
-                <span>Start Game</span>
+                <span>Start Scoring</span>
                 <Play className="w-4 h-4 fill-white ml-1" />
               </button>
             )

@@ -24,12 +24,12 @@ export const CancelGameModal: React.FC<CancelGameModalProps> = ({
         </div>
 
         <h3 className="font-extrabold text-lg text-[#1E1B4B] mb-1">
-          {isHost ? 'Cancel Game?' : 'Leave Waiting Room?'}
+          {isHost ? 'Close Room?' : 'Leave Room Lobby?'}
         </h3>
         <p className="text-xs text-slate-500 leading-relaxed mb-6 font-medium">
           {isHost
-            ? 'Cancelling will delete this game and notify all players waiting in the room.'
-            : 'Are you sure you want to leave? Your name will be removed from the waiting room.'}
+            ? 'Closing will delete this scoring room and notify all players waiting in the lobby.'
+            : 'Are you sure you want to leave? Your name will be removed from the room lobby.'}
         </p>
 
         <div className="space-y-2.5 w-full">
@@ -37,7 +37,7 @@ export const CancelGameModal: React.FC<CancelGameModalProps> = ({
             onClick={onConfirm}
             className="w-full py-3.5 rounded-2xl bg-rose-600 text-white font-bold text-xs shadow-lg shadow-rose-500/30 active:scale-[0.98] transition cursor-pointer"
           >
-            {isHost ? 'Yes, Cancel Game' : 'Yes, Leave Room'}
+            {isHost ? 'Yes, Close Room' : 'Yes, Leave Room'}
           </button>
           <button
             onClick={onClose}

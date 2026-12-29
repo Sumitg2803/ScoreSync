@@ -28,7 +28,7 @@ export const GameCodeModal: React.FC<GameCodeModalProps> = ({
     if (navigator.share) {
       navigator.share({
         title: 'Join my ScoreSync game!',
-        text: `Join with Game Code: ${gameId}`,
+        text: `Join with Room Code: ${gameId}`,
         url: joinUrl,
       }).catch(() => {});
     } else {
@@ -60,7 +60,7 @@ export const GameCodeModal: React.FC<GameCodeModalProps> = ({
         {/* Game ID Badge */}
         <div className="flex items-center justify-between w-full bg-slate-100/80 px-4 py-2.5 rounded-2xl mb-4">
           <div className="text-left">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Game Code</span>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Room Code</span>
             <span className="text-base font-black tracking-widest text-[#1E1B4B]">{gameId}</span>
           </div>
           <button

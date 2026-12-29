@@ -300,11 +300,11 @@ export const JoinGameScreen: React.FC<JoinGameScreenProps> = ({ defaultMode }) =
 
           <div className="mt-4 mb-8">
             <h1 className="text-2xl font-bold text-[#1E1B4B]">
-              {isAudienceMode ? 'Join as Audience' : 'Join Game'}
+              {isAudienceMode ? 'Watch Live (Audience)' : 'Join Scoring Room'}
             </h1>
             <p className="text-sm text-slate-500 font-medium mt-1">
               {isAudienceMode
-                ? 'Enter the game code to spectate live scores...'
+                ? 'Enter the room code to watch live scores...'
                 : 'Enter your name to join as player...'}
             </p>
           </div>
@@ -323,7 +323,7 @@ export const JoinGameScreen: React.FC<JoinGameScreenProps> = ({ defaultMode }) =
             <form onSubmit={handleJoinAudienceDirect} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
-                  Game Code
+                  Room Code
                 </label>
                 <input
                   type="text"
@@ -358,7 +358,7 @@ export const JoinGameScreen: React.FC<JoinGameScreenProps> = ({ defaultMode }) =
               {!id && (
                 <div>
                   <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
-                    Game Code
+                    Room Code
                   </label>
                   <input
                     type="text"
@@ -404,7 +404,7 @@ export const JoinGameScreen: React.FC<JoinGameScreenProps> = ({ defaultMode }) =
                   disabled={isLoading}
                   className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-base shadow-lg shadow-purple-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                 >
-                  <span>{isLoading ? 'Joining...' : 'Join as Player'}</span>
+                  <span>{isLoading ? 'Joining...' : 'Join Scoring Room as Player'}</span>
                   <ArrowRight className="w-5 h-5 ml-1 stroke-[2.5]" />
                 </button>
               </div>
@@ -472,7 +472,7 @@ export const JoinGameScreen: React.FC<JoinGameScreenProps> = ({ defaultMode }) =
                   </div>
                   <div className="flex-1">
                     <div className="font-bold text-sm text-[#1E1B4B] flex items-center justify-between">
-                      <span>Join as Player</span>
+                      <span>Join Scoring Room as Player</span>
                       <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-0.5 transition" />
                     </div>
                     <p className="text-[11px] text-slate-500 font-medium mt-0.5">
@@ -493,7 +493,7 @@ export const JoinGameScreen: React.FC<JoinGameScreenProps> = ({ defaultMode }) =
                   <div className="flex-1">
                     <div className="font-bold text-sm text-indigo-950 flex items-center justify-between">
                       <span className="flex items-center gap-1.5">
-                        <span>Join as Audience</span>
+                        <span>Watch Live (Audience)</span>
                         <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
                       </span>
                       <ArrowRight className="w-4 h-4 text-indigo-600 group-hover:translate-x-0.5 transition" />
@@ -588,7 +588,7 @@ export const JoinGameScreen: React.FC<JoinGameScreenProps> = ({ defaultMode }) =
                       className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold text-xs shadow-md active:scale-[0.98] transition cursor-pointer flex items-center justify-center gap-1.5"
                     >
                       <Gamepad2 className="w-4 h-4" />
-                      <span>Join as Player</span>
+                      <span>Join Scoring Room as Player</span>
                     </button>
                     <button
                       onClick={() => {

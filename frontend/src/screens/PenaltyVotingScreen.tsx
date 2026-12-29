@@ -121,7 +121,7 @@ export const PenaltyVotingScreen: React.FC = () => {
             <button
               onClick={() => navigate(`/lobby/${gameId}`)}
               className="p-2 -ml-2 rounded-xl text-slate-700 hover:bg-white/60 transition cursor-pointer"
-              title="Back to Waiting Room"
+              title="Back to Room Lobby"
             >
               <ArrowLeft className="w-6 h-6 stroke-[2.5]" />
             </button>
@@ -348,7 +348,7 @@ export const PenaltyVotingScreen: React.FC = () => {
             >
               <span>
                 {isMajorityPassed
-                  ? 'Start Game'
+                  ? 'Start Scoring'
                   : isProposed
                   ? 'Waiting for >50% Majority Vote...'
                   : 'Propose Rules to Enable Start'}
