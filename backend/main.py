@@ -2015,7 +2015,7 @@ async def record_site_visit(req: SiteVisitRequest):
         },
         upsert=True,
     )
-    asyncio.create_task(manager.broadcast_admin_update())
+    asyncio.create_task(manager.broadcast_admin_live_snapshot())
     return {"ok": True}
 
 @app.post("/api/analytics/visit/heartbeat")
@@ -2043,7 +2043,7 @@ async def leave_site_visit(req: SiteVisitRequest):
         {"session_id": sid},
         {"$set": {"is_live": False}},
     )
-    asyncio.create_task(manager.broadcast_admin_update())
+    asyncio.create_task(manager.broadcast_admin_live_snapshot())
     return {"ok": True}
 
 
