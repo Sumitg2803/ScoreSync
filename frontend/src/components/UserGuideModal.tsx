@@ -295,7 +295,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     <span>4. Editing Past Rounds &amp; Live Room Vote</span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
-                    In Player-Entry mode, editing a past round sends an <strong>Approval Request</strong> to that player. If they ignore it, tap <strong>&quot;Move Decision to Rest of Players&quot;</strong>; if they <strong>Decline</strong>, it automatically opens a <strong>Room Vote</strong>. You and that player don&apos;t vote—you both watch live <strong>Green/Red</strong> boxes (<em>&quot;With Host&quot;</em> vs <em>&quot;With Player&quot;</em>). Once <strong>70%</strong> of other players vote, your <strong>Done</strong> button unlocks (with an <em>&quot;Everyone voted&quot;</em> badge at 100%) and applies the <strong>&gt;50% majority</strong> decision!
+                    In Player-Entry mode, editing a past round sends an <strong>Approval Request</strong> to that player. If they ignore it, tap <strong>&quot;Move Decision to Rest of Players&quot;</strong>; if they <strong>Decline</strong>, it automatically opens a <strong>Room Vote</strong>. You and that player don&apos;t vote—you both watch live <strong>Green/Red</strong> boxes (<em>&quot;With Host&quot;</em> vs <em>&quot;With Player&quot;</em>). Once <strong>70%</strong> of other players vote, your <strong>Done</strong> button unlocks (with an <em>&quot;Everyone voted&quot;</em> badge at 100%) and applies the <strong>&gt;50% majority</strong> decision! Players can also <strong>Challenge 🚩</strong> your own score (live or in Round History) if they suspect a mistake, triggering the same room vote and penalty rules against you.
                   </p>
                 </div>
 
@@ -408,7 +408,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     <span>4. Score Edit Approvals &amp; Room Votes</span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
-                    If Host edits your past score, tap <strong>Approve</strong> or <strong>Decline</strong>. Declining automatically opens a <strong>Room Vote</strong> among the other players—you and the Host watch live <strong>Green/Red</strong> vote boxes until Host presses <strong>Done</strong>. For other players&apos; disputes, you get to vote fairly!
+                    If Host edits your past score, tap <strong>Approve</strong> or <strong>Decline</strong>. Declining automatically opens a <strong>Room Vote</strong> among the other players—you and the Host watch live <strong>Green/Red</strong> vote boxes until Host presses <strong>Done</strong>. What if the <strong>Host</strong> enters a suspicious score? Tap <strong>Challenge 🚩</strong> on the Host&apos;s live score (or <strong>Flag 🚩</strong> in the Rounds tab)—players vote together (excluding the Host), and if the room agrees the Host cheated, the Host faces the exact same penalty!
                   </p>
                 </div>
 

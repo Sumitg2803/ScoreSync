@@ -17,6 +17,7 @@ import { GameTimerBadge } from '../components/GameTimerBadge';
 import { PlayerRoundEvaluationPanel } from '../components/PlayerRoundEvaluationPanel';
 import { RoundSparkleOverlay } from '../components/RoundSparkleOverlay';
 import { EditDisputeOverlay } from '../components/EditDisputeOverlay';
+import { HostChallengeOverlay } from '../components/HostChallengeOverlay';
 import { Crown, Plus, BarChart2, CheckCircle2, Edit3, QrCode, LogOut, Eye, Settings, Lock, Flag, Gavel } from 'lucide-react';
 
 export const HostDashboardScreen: React.FC = () => {
@@ -406,6 +407,7 @@ export const HostDashboardScreen: React.FC = () => {
 
         <RoundSparkleOverlay />
         <EditDisputeOverlay />
+        <HostChallengeOverlay />
 
         {/* Edit Round Bottom Sheet */}
         <EditRoundSheet

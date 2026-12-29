@@ -50,6 +50,20 @@ export interface ActiveRoundEntry {
   started_at: string;
   expires_at: string;
   submissions: Record<string, PlayerSubmission>;
+  host_challenges?: string[];
+}
+
+export interface HostChallenge {
+  id: string;
+  type: 'live_round' | 'history_round';
+  round_number: number;
+  host_score: number;
+  proposed_score?: number;
+  challenger_name?: string;
+  challengers: string[];
+  votes: Record<string, 'host' | 'challengers'>;
+  status: 'awaiting_room_vote';
+  created_at: string;
 }
 
 export interface EditDispute {
@@ -88,6 +102,7 @@ export interface GameState {
   penalty_config?: PenaltyConfig;
   active_round_entry?: ActiveRoundEntry | null;
   pending_edit_dispute?: EditDispute | null;
+  pending_host_challenge?: HostChallenge | null;
 }
 
 export interface PlayerRanking {

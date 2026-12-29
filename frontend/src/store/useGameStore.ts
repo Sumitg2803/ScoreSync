@@ -65,6 +65,10 @@ interface GameStore {
   escalateEditDispute: () => Promise<void>;
   voteEditDispute: (support: 'host' | 'player') => Promise<void>;
   finalizeEditDispute: () => Promise<void>;
+  challengeHostLive: () => Promise<void>;
+  challengeHostHistory: (roundNumber: number, proposedScore: number) => Promise<void>;
+  voteHostChallenge: (support: 'host' | 'challengers') => Promise<void>;
+  finalizeHostChallenge: () => Promise<void>;
   joinGame: (gameId: string, playerName: string) => Promise<Player>;
   joinAsSpectator: (gameId: string) => Promise<GameState>;
   leaveGame: () => Promise<void>;
@@ -328,6 +332,48 @@ export const useGameStore = create<GameStore>()(
         const { currentGame } = get();
         if (!currentGame) return;
         const data = await apiRequest(`/api/games/${currentGame.id}/rounds/edit-finalize`, {
+          method: 'POST',
+        });
+        set({ currentGame: data });
+      },
+
+      challengeHostLive: async () => {
+        const { currentGame, currentPlayerId } = get();
+        if (!currentGame) return;
+        const deviceToken = getOrCreateDeviceToken();
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/challenge-host`, {
+          method: 'POST',
+          body: JSON.stringify({ device_token: deviceToken, player_id: currentPlayerId }),
+        });
+        set({ currentGame: data });
+      },
+
+      challengeHostHistory: async (roundNumber: number, proposedScore: number) => {
+        const { currentGame, currentPlayerId } = get();
+        if (!currentGame) return;
+        const deviceToken = getOrCreateDeviceToken();
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/${roundNumber}/challenge-host-history`, {
+          method: 'POST',
+          body: JSON.stringify({ proposed_score: proposedScore, device_token: deviceToken, player_id: currentPlayerId }),
+        });
+        set({ currentGame: data });
+      },
+
+      voteHostChallenge: async (support: 'host' | 'challengers') => {
+        const { currentGame, currentPlayerId } = get();
+        if (!currentGame) return;
+        const deviceToken = getOrCreateDeviceToken();
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/host-challenge-vote`, {
+          method: 'POST',
+          body: JSON.stringify({ support, device_token: deviceToken, player_id: currentPlayerId }),
+        });
+        set({ currentGame: data });
+      },
+
+      finalizeHostChallenge: async () => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/host-challenge-finalize`, {
           method: 'POST',
         });
         set({ currentGame: data });
@@ -645,6 +691,18 @@ export const useGameStore = create<GameStore>()(
               const { currentPlayerId, isSpectator } = get();
               if (!isSpectator && data.meta.target_player_id === currentPlayerId) {
                 soundEffects.playPenaltyHit();
+              }
+            }
+
+            if (data.event === 'HOST_CHALLENGE_RESOLVED' && data.meta) {
+              const { currentPlayerId, addToast } = get();
+              if (data.meta.outcome === 'challengers_won') {
+                if (data.meta.target_player_id === currentPlayerId) {
+                  soundEffects.playPenaltyHit();
+                }
+                addToast('info', data.meta.taunt || '🚨 Caught! Even the Host faces the penalty for cheating!');
+              } else if (data.meta.outcome === 'host_won') {
+                addToast('info', '⚖️ Room cleared the Host — score kept!');
               }
             }
 

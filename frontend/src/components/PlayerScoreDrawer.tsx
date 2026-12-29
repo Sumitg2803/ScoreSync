@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Clock, AlertTriangle, RotateCcw, Send, HeartHandshake } from 'lucide-react';
+import { Clock, AlertTriangle, RotateCcw, Send, HeartHandshake, Flag } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import { soundEffects } from '../utils/soundEffects';
 
@@ -12,6 +12,7 @@ export const PlayerScoreDrawer: React.FC = () => {
   const submitPlayerScore = useGameStore((state) => state.submitPlayerScore);
   const revokePlayerScore = useGameStore((state) => state.revokePlayerScore);
   const fetchMyCheatStatus = useGameStore((state) => state.fetchMyCheatStatus);
+  const challengeHostLive = useGameStore((state) => state.challengeHostLive);
 
   const [scoreInput, setScoreInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -173,6 +174,52 @@ export const PlayerScoreDrawer: React.FC = () => {
               </span>
             </div>
           )}
+
+          {/* Watchdog: Host's Live Score + Challenge Flag */}
+          {(() => {
+            const hostId = currentGame?.hostId || currentGame?.host_id || '';
+            const hostSub = entry.submissions?.[hostId];
+            if (!hostSub) return null;
+            const challenges = entry.host_challenges || [];
+            const needed = (currentGame?.players?.length || 2) <= 2 ? 1 : 2;
+            const alreadyFlagged = currentPlayerId ? challenges.includes(currentPlayerId) : false;
+
+            return (
+              <div className="mb-3 px-3 py-2 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#1E1B4B]">
+                  Host entered: <strong>{hostSub.raw_score}</strong>
+                  {hostSub.status === 'declined' && (
+                    <span className="text-rose-600 ml-1">(Penalized!)</span>
+                  )}
+                </span>
+                {hostSub.status === 'approved' && (
+                  <button
+                    type="button"
+                    disabled={alreadyFlagged || isSubmitting}
+                    onClick={async () => {
+                      setIsSubmitting(true);
+                      try {
+                        await challengeHostLive();
+                      } finally {
+                        setIsSubmitting(false);
+                      }
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black flex items-center gap-1 transition ${
+                      alreadyFlagged
+                        ? 'bg-rose-100 text-rose-700 cursor-default'
+                        : 'bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 cursor-pointer'
+                    }`}
+                    title="Challenge Host's score if suspicious"
+                  >
+                    <Flag className="w-3 h-3" />
+                    <span>
+                      {alreadyFlagged ? `Flagged (${challenges.length}/${needed})` : `Challenge (${challenges.length}/${needed})`}
+                    </span>
+                  </button>
+                )}
+              </div>
+            );
+          })()}
 
           {/* View 1: Pending Evaluation (Dimmed Score + Revoke) */}
           {status === 'pending' && mySub && (

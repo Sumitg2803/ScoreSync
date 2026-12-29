@@ -23,6 +23,7 @@ from .models import (
     UpdateRoundTimerRequest, ProposePenaltyRequest, VotePenaltyRequest,
     SubmitPlayerScoreRequest, RevokePlayerScoreRequest, ReviewPlayerScoreRequest,
     HostFillTimeoutRequest, EditDisputeRespondRequest, EditDisputeVoteRequest, NudgePlayerRequest,
+    ChallengeHostRequest, ChallengeHostHistoryRequest, HostChallengeVoteRequest,
     FeedbackModel, CreateFeedbackRequest, UpdateFeedbackStatusRequest,
     MaintenanceConfigModel, UpdateMaintenanceRequest,
     PurgeStorageRequest, BroadcastAlertRequest, CreateAnnouncementRequest,
@@ -1057,7 +1058,7 @@ async def submit_player_score(
 
     raw_score = float(req.score)
     penalty_applied = 0.0
-    if existing and existing.get("status") == "declined" and not is_host_player:
+    if existing and existing.get("status") == "declined":
         penalty_applied = compute_player_penalty(game, player)
 
     final_score = raw_score
@@ -1599,6 +1600,236 @@ async def finalize_edit_dispute(game_id: str, x_host_token: Optional[str] = Head
         "EDIT_DISPUTE_RESOLVED",
         game_res,
         meta={"outcome": "player_won", "target_player_id": target_id}
+    )
+    return game_res
+
+
+# ----------------- Watchdog: Challenge Cheating Host (Live & History) -----------------
+
+@app.post("/api/games/{game_id}/rounds/challenge-host")
+async def challenge_host_live(
+    game_id: str,
+    req: ChallengeHostRequest,
+    x_host_token: Optional[str] = Header(None),
+):
+    """Players can flag/challenge the Host's live round score; 2 flags (or 1 in 2-player game) opens a Room Vote."""
+    db = get_database()
+    game_dict = await db.games.find_one({"id": game_id.upper()})
+    if not game_dict:
+        raise HTTPException(status_code=404, detail="Game not found")
+    game = GameModel(**game_dict)
+    if game.score_entry_mode != "player" or not game.active_round_entry:
+        raise HTTPException(status_code=400, detail="No active round entry to challenge.")
+    if game.pending_host_challenge:
+        raise HTTPException(status_code=400, detail="A Host challenge vote is already active.")
+
+    challenger = _resolve_acting_player(game, req.player_id, req.device_token, x_host_token)
+    if not challenger or challenger.id == game.host_id:
+        raise HTTPException(status_code=403, detail="Only non-host players can challenge the Host.")
+
+    submissions = game.active_round_entry.get("submissions", {})
+    host_sub = submissions.get(game.host_id)
+    if not host_sub:
+        raise HTTPException(status_code=400, detail="Host has not entered a score yet.")
+
+    challenges = game.active_round_entry.setdefault("host_challenges", [])
+    if challenger.id not in challenges:
+        challenges.append(challenger.id)
+
+    needed = 1 if len(game.players) <= 2 else 2
+    if len(challenges) >= needed:
+        host_sub["status"] = "challenged"
+        game.pending_host_challenge = {
+            "id": secrets.token_hex(4),
+            "type": "live_round",
+            "round_number": game.active_round_entry["round_number"],
+            "host_score": float(host_sub["raw_score"]),
+            "challengers": list(challenges),
+            "votes": {},
+            "status": "awaiting_room_vote",
+            "created_at": datetime.utcnow().isoformat() + "Z",
+        }
+        game.last_activity_at = datetime.utcnow().isoformat()
+        await db.games.update_one(
+            {"id": game.id},
+            {"$set": {
+                "active_round_entry": game.active_round_entry,
+                "pending_host_challenge": game.pending_host_challenge,
+                "last_activity_at": game.last_activity_at,
+            }}
+        )
+        game_res = serialize_public_game(game)
+        await manager.broadcast_game_update(game.id, "HOST_CHALLENGE_STARTED", game_res)
+        return game_res
+
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one(
+        {"id": game.id},
+        {"$set": {"active_round_entry": game.active_round_entry, "last_activity_at": game.last_activity_at}}
+    )
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "ROUND_SUBMISSION_UPDATED", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/{round_number}/challenge-host-history")
+async def challenge_host_history(
+    game_id: str,
+    round_number: int,
+    req: ChallengeHostHistoryRequest,
+    x_host_token: Optional[str] = Header(None),
+):
+    """Any player can challenge the Host's past round score in History and propose the honest score."""
+    db = get_database()
+    game_dict = await db.games.find_one({"id": game_id.upper()})
+    if not game_dict:
+        raise HTTPException(status_code=404, detail="Game not found")
+    game = GameModel(**game_dict)
+    if game.score_entry_mode != "player":
+        raise HTTPException(status_code=400, detail="Host challenge is only available in Each Player Enters mode.")
+    if game.pending_host_challenge or game.pending_edit_dispute:
+        raise HTTPException(status_code=400, detail="Another dispute vote is already active.")
+
+    challenger = _resolve_acting_player(game, req.player_id, req.device_token, x_host_token)
+    if not challenger or challenger.id == game.host_id:
+        raise HTTPException(status_code=403, detail="Only non-host players can challenge the Host.")
+
+    target_round = next((r for r in game.rounds if r.round_number == round_number), None)
+    if not target_round:
+        raise HTTPException(status_code=404, detail="Round not found.")
+
+    old_host_score = float(target_round.scores.get(game.host_id, 0.0))
+    game.pending_host_challenge = {
+        "id": secrets.token_hex(4),
+        "type": "history_round",
+        "round_number": round_number,
+        "host_score": old_host_score,
+        "proposed_score": float(req.proposed_score),
+        "challenger_name": challenger.name,
+        "challengers": [challenger.id],
+        "votes": {},
+        "status": "awaiting_room_vote",
+        "created_at": datetime.utcnow().isoformat() + "Z",
+    }
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one(
+        {"id": game.id},
+        {"$set": {"pending_host_challenge": game.pending_host_challenge, "last_activity_at": game.last_activity_at}}
+    )
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "HOST_CHALLENGE_STARTED", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/host-challenge-vote")
+async def vote_host_challenge(
+    game_id: str,
+    req: HostChallengeVoteRequest,
+    x_host_token: Optional[str] = Header(None),
+):
+    db = get_database()
+    game_dict = await db.games.find_one({"id": game_id.upper()})
+    if not game_dict:
+        raise HTTPException(status_code=404, detail="Game not found")
+    game = GameModel(**game_dict)
+    challenge = game.pending_host_challenge
+    if not challenge or challenge.get("status") != "awaiting_room_vote":
+        raise HTTPException(status_code=400, detail="No active Host challenge vote right now.")
+
+    voter = _resolve_acting_player(game, req.player_id, req.device_token, x_host_token)
+    if not voter or voter.id == game.host_id:
+        raise HTTPException(status_code=403, detail="Host cannot vote on their own challenge.")
+
+    votes = challenge.setdefault("votes", {})
+    votes[voter.id] = req.support
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one(
+        {"id": game.id},
+        {"$set": {"pending_host_challenge": challenge, "last_activity_at": game.last_activity_at}}
+    )
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "HOST_CHALLENGE_VOTE_UPDATED", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/host-challenge-finalize")
+async def finalize_host_challenge(game_id: str):
+    db = get_database()
+    game_dict = await db.games.find_one({"id": game_id.upper()})
+    if not game_dict:
+        raise HTTPException(status_code=404, detail="Game not found")
+    game = GameModel(**game_dict)
+    challenge = game.pending_host_challenge
+    if not challenge or challenge.get("status") != "awaiting_room_vote":
+        raise HTTPException(status_code=400, detail="No active Host challenge vote to finalize.")
+
+    votes = challenge.get("votes", {})
+    eligible_ids = [p.id for p in game.players if p.id != game.host_id]
+    eligible_count = len(eligible_ids)
+    voted_count = sum(1 for pid in votes if pid in eligible_ids)
+    if eligible_count > 0 and voted_count * 10 < eligible_count * 7:
+        raise HTTPException(status_code=400, detail="At least 70% of players must vote before finalizing.")
+
+    challengers_votes = sum(1 for pid, v in votes.items() if pid in eligible_ids and v == "challengers")
+    host_votes = sum(1 for pid, v in votes.items() if pid in eligible_ids and v == "host")
+    total_cast = challengers_votes + host_votes
+
+    if total_cast > 0 and challengers_votes > total_cast / 2:
+        host_player = next((p for p in game.players if p.id == game.host_id), None)
+        penalty = 0.0
+        if host_player:
+            host_player.cheated_count += 1
+            penalty = compute_player_penalty(game, host_player)
+
+        if challenge.get("type") == "live_round" and game.active_round_entry:
+            host_sub = game.active_round_entry.get("submissions", {}).get(game.host_id)
+            if host_sub:
+                host_sub["status"] = "declined"
+        elif challenge.get("type") == "history_round":
+            proposed = float(challenge.get("proposed_score", 0.0))
+            final_score = (proposed - penalty) if game.scoring_rule == "highest_wins" else (proposed + penalty)
+            target_round = next((r for r in game.rounds if r.round_number == challenge["round_number"]), None)
+            if target_round:
+                old_scores = dict(target_round.scores)
+                target_round.scores[game.host_id] = round(final_score, 2)
+                game.audit_history.append(AuditEditModel(
+                    round_number=challenge["round_number"],
+                    edited_by="room_watchdog",
+                    old_scores=old_scores,
+                    new_scores=dict(target_round.scores),
+                ))
+
+        game.pending_host_challenge = None
+        game.last_activity_at = datetime.utcnow().isoformat()
+        await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+        game_res = serialize_public_game(game)
+        await manager.broadcast_game_update(
+            game.id,
+            "HOST_CHALLENGE_RESOLVED",
+            game_res,
+            meta={
+                "outcome": "challengers_won",
+                "target_player_id": game.host_id,
+                "taunt": "🚨 Caught! Even the Host faces the penalty for cheating!"
+            },
+        )
+        return game_res
+
+    # Otherwise Host cleared -> restore live_round status if needed
+    if challenge.get("type") == "live_round" and game.active_round_entry:
+        host_sub = game.active_round_entry.get("submissions", {}).get(game.host_id)
+        if host_sub and host_sub.get("status") == "challenged":
+            host_sub["status"] = "approved"
+
+    game.pending_host_challenge = None
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(
+        game.id,
+        "HOST_CHALLENGE_RESOLVED",
+        game_res,
+        meta={"outcome": "host_won", "target_player_id": game.host_id},
     )
     return game_res
 

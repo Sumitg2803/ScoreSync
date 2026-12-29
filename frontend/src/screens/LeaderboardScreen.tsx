@@ -12,6 +12,7 @@ import { FloatingReactionsCanvas, EmojiReactionDock } from '../components/EmojiR
 import { GameTimerBadge } from '../components/GameTimerBadge';
 import { PlayerScoreDrawer } from '../components/PlayerScoreDrawer';
 import { EditDisputeOverlay } from '../components/EditDisputeOverlay';
+import { HostChallengeOverlay } from '../components/HostChallengeOverlay';
 import { RoundSparkleOverlay } from '../components/RoundSparkleOverlay';
 import { ArrowLeft, Crown, BarChart3, QrCode, LogOut, Eye, Lock } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -22,6 +23,7 @@ export const LeaderboardScreen: React.FC = () => {
 
   const currentGame = useGameStore((state) => state.currentGame);
   const currentPlayerId = useGameStore((state) => state.currentPlayerId);
+  const isHost = useGameStore((state) => state.isHost);
   const isSpectator = useGameStore((state) => state.isSpectator);
   const spectatorCount = useGameStore((state) => state.spectatorCount);
   const getRankings = useGameStore((state) => state.getRankings);
@@ -30,11 +32,15 @@ export const LeaderboardScreen: React.FC = () => {
   const connectWebSocket = useGameStore((state) => state.connectWebSocket);
   const fetchGame = useGameStore((state) => state.fetchGame);
   const toasts = useGameStore((state) => state.toasts);
+  const challengeHostHistory = useGameStore((state) => state.challengeHostHistory);
 
   const [activeTab, setActiveTab] = useState<'overall' | 'rounds'>('overall');
   const [selectedRoundIndex, setSelectedRoundIndex] = useState<number | null>(null);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isExitModalOpen, setIsExitModalOpen] = useState(false);
+  const [flaggingHostRound, setFlaggingHostRound] = useState<number | null>(null);
+  const [proposedHostScore, setProposedHostScore] = useState('');
+  const [isFlagBusy, setIsFlagBusy] = useState(false);
 
   const gameId = id || currentGame?.id || 'A7K9D2';
   const isRoomLocked = currentGame?.allow_players === false && currentGame?.allow_viewers === false;
@@ -362,16 +368,78 @@ export const LeaderboardScreen: React.FC = () => {
                     </div>
                   </div>
 
-                  <span className="font-bold text-sm text-[#1E1B4B]">
-                    {activeTab === 'overall'
-                      ? item.totalScore.toFixed(2)
-                      : didNotExist
-                        ? '-'
-                        : `${roundScore > 0 ? '+' : ''}${roundScore.toFixed(2)}`}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {activeTab === 'rounds' &&
+                      !isHost &&
+                      !isSpectator &&
+                      currentGame?.score_entry_mode === 'player' &&
+                      !didNotExist &&
+                      item.player.id === (currentGame?.hostId || (currentGame as any)?.host_id) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFlaggingHostRound(viewingRoundNumber);
+                            setProposedHostScore(String(roundScore));
+                          }}
+                          className="px-2 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[10px] font-black cursor-pointer transition"
+                          title="Challenge Host's past score"
+                        >
+                          Flag 🚩
+                        </button>
+                      )}
+                    <span className="font-bold text-sm text-[#1E1B4B]">
+                      {activeTab === 'overall'
+                        ? item.totalScore.toFixed(2)
+                        : didNotExist
+                          ? '-'
+                          : `${roundScore > 0 ? '+' : ''}${roundScore.toFixed(2)}`}
+                    </span>
+                  </div>
                 </div>
               );
             })}
+
+            {/* Inline Prompt to Challenge Host's Past Round Score */}
+            {flaggingHostRound !== null && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const val = parseFloat(proposedHostScore);
+                  if (Number.isNaN(val)) return;
+                  setIsFlagBusy(true);
+                  try {
+                    await challengeHostHistory(flaggingHostRound, val);
+                    setFlaggingHostRound(null);
+                  } finally {
+                    setIsFlagBusy(false);
+                  }
+                }}
+                className="pt-3 mt-2 border-t border-rose-100 flex items-center gap-2"
+              >
+                <input
+                  type="number"
+                  step="0.5"
+                  value={proposedHostScore}
+                  onChange={(e) => setProposedHostScore(e.target.value)}
+                  placeholder={`Honest R${flaggingHostRound} Host score`}
+                  className="flex-1 bg-rose-50/50 border border-rose-200 rounded-xl px-3 py-1.5 text-xs font-bold text-[#1E1B4B]"
+                />
+                <button
+                  type="submit"
+                  disabled={isFlagBusy}
+                  className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                >
+                  {isFlagBusy ? '...' : 'Challenge'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFlaggingHostRound(null)}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </form>
+            )}
           </div>
         </div>
 
@@ -418,6 +486,7 @@ export const LeaderboardScreen: React.FC = () => {
 
         <PlayerScoreDrawer />
         <EditDisputeOverlay />
+        <HostChallengeOverlay />
         <RoundSparkleOverlay />
       </div>
     </MobileContainer>

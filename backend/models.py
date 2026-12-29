@@ -61,6 +61,7 @@ class GameModel(BaseModel):
     penalty_config: PenaltyConfigModel = Field(default_factory=PenaltyConfigModel)
     active_round_entry: Optional[Dict[str, Any]] = None
     pending_edit_dispute: Optional[Dict[str, Any]] = None
+    pending_host_challenge: Optional[Dict[str, Any]] = None
 
 # Request & Response Schemas
 class CreateGameRequest(BaseModel):
@@ -102,6 +103,20 @@ class ReviewPlayerScoreRequest(BaseModel):
 
 class NudgePlayerRequest(BaseModel):
     player_id: str
+
+class ChallengeHostRequest(BaseModel):
+    device_token: Optional[str] = None
+    player_id: Optional[str] = None
+
+class ChallengeHostHistoryRequest(BaseModel):
+    proposed_score: float
+    device_token: Optional[str] = None
+    player_id: Optional[str] = None
+
+class HostChallengeVoteRequest(BaseModel):
+    support: Literal["host", "challengers"]
+    device_token: Optional[str] = None
+    player_id: Optional[str] = None
 
 class HostFillTimeoutRequest(BaseModel):
     player_id: str
