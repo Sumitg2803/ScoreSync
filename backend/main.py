@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
 from .models import (
-    GameModel, PlayerModel, RoundModel, AuditEditModel,
+    GameModel, PlayerModel, RoundModel, AuditEditModel, PenaltyConfigModel,
     CreateGameRequest, JoinGameRequest, AddRoundRequest, EditRoundRequest,
     JoinSpectatorRequest, UpdateAccessSettingsRequest,
     UpdateRoundTimerRequest, ProposePenaltyRequest, VotePenaltyRequest,
@@ -365,6 +365,7 @@ async def create_game(req: CreateGameRequest):
         host_token=host_token,
         scoring_rule=req.scoring_rule,
         score_entry_mode=req.score_entry_mode,
+        round_time_limit=max(10, min(600, int(req.round_time_limit or 60))),
         status="waiting",
         players=[host_player],
         rounds=[],
@@ -803,13 +804,17 @@ async def start_game(game_id: str, x_host_token: Optional[str] = Header(None)):
     
     game = GameModel(**game_dict)
     if game.score_entry_mode == "player":
-        total_players = max(1, len(game.players))
-        p_yes = sum(1 for v in game.penalty_config.penalty_votes.values() if v)
-        m_yes = sum(1 for v in game.penalty_config.multiplier_votes.values() if v)
-        if p_yes <= total_players / 2 or m_yes <= total_players / 2:
+        if not game.penalty_config.is_proposed:
             raise HTTPException(
                 status_code=400,
-                detail="Both penalty points and repeat-cheat multiplier must pass >50% player vote before starting."
+                detail="Host must propose penalty and multiplier rules and pass >50% player vote before starting."
+            )
+        total_players = max(1, len(game.players))
+        yes_votes = sum(1 for v in game.penalty_config.votes.values() if v)
+        if yes_votes <= total_players / 2:
+            raise HTTPException(
+                status_code=400,
+                detail="Proposed penalty rules must pass >50% player vote before starting."
             )
         game.penalty_config.locked = True
 
@@ -839,6 +844,27 @@ async def set_round_timer(game_id: str, req: UpdateRoundTimerRequest, x_host_tok
     return game_res
 
 
+@app.post("/api/games/{game_id}/open-penalty-voting")
+async def open_penalty_voting(game_id: str, x_host_token: Optional[str] = Header(None)):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    if game.status != "waiting":
+        raise HTTPException(status_code=400, detail="Game has already started.")
+    if game.score_entry_mode != "player":
+        raise HTTPException(status_code=400, detail="Penalty voting is only for Each Player Enters Own mode.")
+
+    game.penalty_voting_open = True
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one(
+        {"id": game.id},
+        {"$set": {"penalty_voting_open": True, "last_activity_at": game.last_activity_at}}
+    )
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "PENALTY_VOTING_STARTED", game_res)
+    return game_res
+
+
 @app.post("/api/games/{game_id}/propose-penalty")
 async def propose_penalty(game_id: str, req: ProposePenaltyRequest, x_host_token: Optional[str] = Header(None)):
     game_dict = await verify_host_token(game_id.upper(), x_host_token)
@@ -846,18 +872,40 @@ async def propose_penalty(game_id: str, req: ProposePenaltyRequest, x_host_token
     game = GameModel(**game_dict)
     if game.status != "waiting":
         raise HTTPException(status_code=400, detail="Penalty rules cannot be changed after game starts.")
+    if game.penalty_config.is_proposed:
+        raise HTTPException(status_code=400, detail="Revoke the current proposal before changing penalty or multiplier values.")
 
-    if req.proposed_penalty is not None:
-        game.penalty_config.proposed_penalty = max(0.0, float(req.proposed_penalty))
-        game.penalty_config.penalty_votes = {game.host_id: True}
-    if req.proposed_multiplier is not None:
-        game.penalty_config.proposed_multiplier = max(1.0, float(req.proposed_multiplier))
-        game.penalty_config.multiplier_votes = {game.host_id: True}
+    game.penalty_config.proposed_penalty = max(0.0, float(req.proposed_penalty))
+    game.penalty_config.proposed_multiplier = max(1.0, float(req.proposed_multiplier))
+    game.penalty_config.is_proposed = True
+    game.penalty_config.votes = {game.host_id: True}
+    game.penalty_config.penalty_votes = {game.host_id: True}
+    game.penalty_config.multiplier_votes = {game.host_id: True}
 
     game.last_activity_at = datetime.utcnow().isoformat()
     await db.games.update_one({"id": game.id}, {"$set": {"penalty_config": game.penalty_config.dict(), "last_activity_at": game.last_activity_at}})
     game_res = serialize_public_game(game)
     await manager.broadcast_game_update(game.id, "PENALTY_PROPOSED", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/revoke-penalty")
+async def revoke_penalty(game_id: str, x_host_token: Optional[str] = Header(None)):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    if game.status != "waiting":
+        raise HTTPException(status_code=400, detail="Penalty rules cannot be revoked after game starts.")
+
+    game.penalty_config.is_proposed = False
+    game.penalty_config.votes = {}
+    game.penalty_config.penalty_votes = {}
+    game.penalty_config.multiplier_votes = {}
+
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": {"penalty_config": game.penalty_config.dict(), "last_activity_at": game.last_activity_at}})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "PENALTY_REVOKED", game_res)
     return game_res
 
 
@@ -905,15 +953,16 @@ async def vote_penalty(
     game = GameModel(**game_dict)
     if game.status != "waiting":
         raise HTTPException(status_code=400, detail="Penalty voting is closed once the game starts.")
+    if not game.penalty_config.is_proposed:
+        raise HTTPException(status_code=400, detail="Voting is not active right now. Wait for the Host to propose rules.")
 
     voter = _resolve_acting_player(game, req.player_id, req.device_token, x_host_token)
     if not voter:
         raise HTTPException(status_code=403, detail="Only joined waiting-room players can vote.")
 
-    if req.vote_type == "penalty":
-        game.penalty_config.penalty_votes[voter.id] = req.agree
-    else:
-        game.penalty_config.multiplier_votes[voter.id] = req.agree
+    game.penalty_config.votes[voter.id] = req.agree
+    game.penalty_config.penalty_votes[voter.id] = req.agree
+    game.penalty_config.multiplier_votes[voter.id] = req.agree
 
     game.last_activity_at = datetime.utcnow().isoformat()
     await db.games.update_one({"id": game.id}, {"$set": {"penalty_config": game.penalty_config.dict(), "last_activity_at": game.last_activity_at}})
@@ -1471,9 +1520,8 @@ async def play_again(game_id: str, x_host_token: Optional[str] = Header(None)):
     game.audit_history = []
     game.active_round_entry = None
     game.pending_edit_dispute = None
-    game.penalty_config.penalty_votes = {}
-    game.penalty_config.multiplier_votes = {}
-    game.penalty_config.locked = False
+    game.penalty_voting_open = False
+    game.penalty_config = PenaltyConfigModel()
     game.last_activity_at = datetime.utcnow().isoformat()
 
     # Retain all players for the fresh match, resetting their starting round to 1 and cheat counter

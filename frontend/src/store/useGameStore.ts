@@ -47,10 +47,12 @@ interface GameStore {
   setGame: (game: GameState) => void;
   setCurrentPlayer: (playerId: string, isHost?: boolean) => void;
   fetchGame: (gameId: string) => Promise<GameState>;
-  createGame: (name: string, scoringRule: ScoringRule, hostName?: string, scoreEntryMode?: ScoreEntryMode) => Promise<GameState>;
+  createGame: (name: string, scoringRule: ScoringRule, hostName?: string, scoreEntryMode?: ScoreEntryMode, roundTimeLimit?: number) => Promise<GameState>;
   setRoundTimer: (seconds: number) => Promise<void>;
-  proposePenalty: (proposedPenalty?: number, proposedMultiplier?: number) => Promise<void>;
-  votePenalty: (voteType: 'penalty' | 'multiplier', agree: boolean) => Promise<void>;
+  openPenaltyVoting: () => Promise<void>;
+  proposePenalty: (proposedPenalty: number, proposedMultiplier: number) => Promise<void>;
+  revokePenaltyProposal: () => Promise<void>;
+  votePenalty: (agree: boolean) => Promise<void>;
   openRoundEntry: () => Promise<void>;
   fetchMyCheatStatus: () => Promise<{ is_flagged: boolean; next_penalty: number; base_penalty: number; multiplier: number; scoring_rule: string } | null>;
   submitPlayerScore: (score: number) => Promise<void>;
@@ -136,7 +138,7 @@ export const useGameStore = create<GameStore>()(
         return data;
       },
 
-      createGame: async (name: string, scoringRule: ScoringRule, hostName = 'Host', scoreEntryMode: ScoreEntryMode = 'host') => {
+      createGame: async (name: string, scoringRule: ScoringRule, hostName = 'Host', scoreEntryMode: ScoreEntryMode = 'host', roundTimeLimit = 60) => {
         const data = await apiRequest('/api/games/create', {
           method: 'POST',
           body: JSON.stringify({
@@ -144,6 +146,7 @@ export const useGameStore = create<GameStore>()(
             scoring_rule: scoringRule,
             score_entry_mode: scoreEntryMode,
             host_name: hostName,
+            round_time_limit: roundTimeLimit,
           }),
         });
 
@@ -171,7 +174,16 @@ export const useGameStore = create<GameStore>()(
         set({ currentGame: data });
       },
 
-      proposePenalty: async (proposedPenalty?: number, proposedMultiplier?: number) => {
+      openPenaltyVoting: async () => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/open-penalty-voting`, {
+          method: 'POST',
+        });
+        set({ currentGame: data });
+      },
+
+      proposePenalty: async (proposedPenalty: number, proposedMultiplier: number) => {
         const { currentGame } = get();
         if (!currentGame) return;
         const data = await apiRequest(`/api/games/${currentGame.id}/propose-penalty`, {
@@ -184,13 +196,22 @@ export const useGameStore = create<GameStore>()(
         set({ currentGame: data });
       },
 
-      votePenalty: async (voteType: 'penalty' | 'multiplier', agree: boolean) => {
+      revokePenaltyProposal: async () => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/revoke-penalty`, {
+          method: 'POST',
+        });
+        set({ currentGame: data });
+      },
+
+      votePenalty: async (agree: boolean) => {
         const { currentGame, currentPlayerId } = get();
         if (!currentGame) return;
         const deviceToken = getOrCreateDeviceToken();
         const data = await apiRequest(`/api/games/${currentGame.id}/vote-penalty`, {
           method: 'POST',
-          body: JSON.stringify({ vote_type: voteType, agree, device_token: deviceToken, player_id: currentPlayerId }),
+          body: JSON.stringify({ agree, device_token: deviceToken, player_id: currentPlayerId }),
         });
         set({ currentGame: data });
       },

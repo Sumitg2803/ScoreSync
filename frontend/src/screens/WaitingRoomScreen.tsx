@@ -6,7 +6,7 @@ import { Avatar } from '../components/Avatar';
 import { CancelGameModal } from '../components/CancelGameModal';
 import { HostSettingsModal } from '../components/HostSettingsModal';
 import { ToastContainer } from '../components/ToastContainer';
-import { ArrowLeft, Play, Copy, Check, Users, Eye, Settings, Lock, Clock, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, Play, Copy, Check, Users, Eye, Settings, Lock, ArrowRight } from 'lucide-react';
 
 export const WaitingRoomScreen: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -19,9 +19,7 @@ export const WaitingRoomScreen: React.FC = () => {
   const leaveGame = useGameStore((state) => state.leaveGame);
   const resetCurrentGame = useGameStore((state) => state.resetCurrentGame);
   const updateAccessSettings = useGameStore((state) => state.updateAccessSettings);
-  const setRoundTimer = useGameStore((state) => state.setRoundTimer);
-  const proposePenalty = useGameStore((state) => state.proposePenalty);
-  const votePenalty = useGameStore((state) => state.votePenalty);
+  const openPenaltyVoting = useGameStore((state) => state.openPenaltyVoting);
   const connectWebSocket = useGameStore((state) => state.connectWebSocket);
   const fetchGame = useGameStore((state) => state.fetchGame);
   const currentPlayerId = useGameStore((state) => state.currentPlayerId);
@@ -29,18 +27,8 @@ export const WaitingRoomScreen: React.FC = () => {
 
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
-  const [customTimerInput, setCustomTimerInput] = useState('');
-  const [penaltyInput, setPenaltyInput] = useState(String(currentGame?.penalty_config?.proposed_penalty ?? 5));
-  const [customMultInput, setCustomMultInput] = useState('');
 
   const isPlayerEntryMode = currentGame?.score_entry_mode === 'player';
-  const penaltyCfg = currentGame?.penalty_config;
-  const totalPlayers = Math.max(1, currentGame?.players?.length || 1);
-  const penaltyYesVotes = Object.values(penaltyCfg?.penalty_votes || {}).filter(Boolean).length;
-  const multYesVotes = Object.values(penaltyCfg?.multiplier_votes || {}).filter(Boolean).length;
-  const isPenaltyPassed = penaltyYesVotes > totalPlayers / 2;
-  const isMultPassed = multYesVotes > totalPlayers / 2;
-  const canStartPlayerMode = !isPlayerEntryMode || (isPenaltyPassed && isMultPassed);
 
   const allowPlayers = currentGame?.allow_players ?? true;
   const allowViewers = currentGame?.allow_viewers ?? true;
@@ -63,8 +51,10 @@ export const WaitingRoomScreen: React.FC = () => {
       } else {
         navigate(`/leaderboard/${gameId}`);
       }
+    } else if (currentGame && currentGame.status === 'waiting' && currentGame.penalty_voting_open) {
+      navigate(`/penalty-vote/${gameId}`);
     }
-  }, [currentGame?.status, isHost, gameId, navigate]);
+  }, [currentGame?.status, currentGame?.penalty_voting_open, isHost, gameId, navigate]);
 
   const [copied, setCopied] = useState(false);
 
@@ -163,229 +153,6 @@ export const WaitingRoomScreen: React.FC = () => {
               );
             })}
           </div>
-
-          {/* Player-Entry Mode: Timer & Majority Penalty Voting */}
-          {isPlayerEntryMode && (
-            <div className="mt-4 bg-white/95 rounded-3xl p-4 shadow-md border border-purple-100 space-y-4">
-              {/* 1. Host-Only Score Entry Time Limit */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-purple-900 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-purple-600" />
-                    <span>Score Entry Timer</span>
-                  </span>
-                  <span className="text-xs font-black text-purple-700">
-                    {currentGame?.round_time_limit || 60}s
-                  </span>
-                </div>
-
-                {isHost ? (
-                  <div className="space-y-2">
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {[30, 60, 90].map((sec) => (
-                        <button
-                          key={sec}
-                          type="button"
-                          onClick={() => setRoundTimer(sec)}
-                          className={`py-1.5 rounded-xl text-xs font-bold cursor-pointer border transition ${
-                            (currentGame?.round_time_limit || 60) === sec
-                              ? 'bg-purple-700 text-white border-purple-700'
-                              : 'bg-purple-50 text-purple-900 border-purple-200'
-                          }`}
-                        >
-                          {sec}s
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const val = parseInt(customTimerInput, 10);
-                          if (val >= 10 && val <= 600) setRoundTimer(val);
-                        }}
-                        className="py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 cursor-pointer"
-                      >
-                        Custom
-                      </button>
-                    </div>
-                    <input
-                      type="number"
-                      min={10}
-                      max={600}
-                      value={customTimerInput}
-                      onChange={(e) => setCustomTimerInput(e.target.value)}
-                      onBlur={() => {
-                        const val = parseInt(customTimerInput, 10);
-                        if (val >= 10 && val <= 600) setRoundTimer(val);
-                      }}
-                      placeholder="Custom seconds (10-600)..."
-                      className="w-full px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-[#1E1B4B]"
-                    />
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-slate-500 font-semibold">
-                    Host set {currentGame?.round_time_limit || 60} seconds per round to submit scores.
-                  </p>
-                )}
-              </div>
-
-              {/* 2. Penalty Point Decision (>50% Majority Vote) */}
-              <div className="pt-3 border-t border-purple-100 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-rose-700 flex items-center gap-1.5">
-                    <ShieldAlert className="w-3.5 h-3.5" />
-                    <span>Penalty Vote (&gt;50% Required)</span>
-                  </span>
-                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${isPenaltyPassed ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
-                    {penaltyYesVotes}/{totalPlayers} Agreed
-                  </span>
-                </div>
-
-                {isHost && (
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      min={0}
-                      step="1"
-                      value={penaltyInput}
-                      onChange={(e) => setPenaltyInput(e.target.value)}
-                      placeholder="Penalty pts (e.g. 0, 5)"
-                      className="flex-1 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-[#1E1B4B]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => proposePenalty(Math.max(0, parseFloat(penaltyInput) || 0), undefined)}
-                      className="px-3 py-1.5 rounded-xl bg-purple-700 text-white text-xs font-bold cursor-pointer"
-                    >
-                      Propose
-                    </button>
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between bg-purple-50/70 px-3 py-2 rounded-xl">
-                  <span className="text-xs font-bold text-[#1E1B4B]">
-                    Penalty: <strong>{penaltyCfg?.proposed_penalty ?? 5} pts</strong>
-                  </span>
-                  {currentPlayerId && (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => votePenalty('penalty', true)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                          penaltyCfg?.penalty_votes?.[currentPlayerId] === true
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-white border border-slate-200 text-slate-700'
-                        }`}
-                      >
-                        Agree
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => votePenalty('penalty', false)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                          penaltyCfg?.penalty_votes?.[currentPlayerId] === false
-                            ? 'bg-rose-600 text-white'
-                            : 'bg-white border border-slate-200 text-slate-700'
-                        }`}
-                      >
-                        No
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* 3. Repeat-Cheat Multiplier Vote (>50% Majority Vote) */}
-              <div className="pt-3 border-t border-purple-100 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-purple-900">
-                    Repeat-Cheat Multiplier
-                  </span>
-                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${isMultPassed ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
-                    {multYesVotes}/{totalPlayers} Agreed
-                  </span>
-                </div>
-
-                {isHost && (
-                  <div className="space-y-1.5">
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {[
-                        { label: 'No Inc (1x)', val: 1 },
-                        { label: 'x2', val: 2 },
-                        { label: 'x3', val: 3 },
-                        { label: 'x4', val: 4 },
-                      ].map((m) => (
-                        <button
-                          key={m.val}
-                          type="button"
-                          onClick={() => proposePenalty(undefined, m.val)}
-                          className={`py-1.5 rounded-xl text-[11px] font-bold cursor-pointer border ${
-                            (penaltyCfg?.proposed_multiplier ?? 2) === m.val
-                              ? 'bg-purple-700 text-white border-purple-700'
-                              : 'bg-purple-50 text-purple-900 border-purple-200'
-                          }`}
-                        >
-                          {m.label}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        min={1}
-                        step="0.5"
-                        value={customMultInput}
-                        onChange={(e) => setCustomMultInput(e.target.value)}
-                        placeholder="Custom multiplier..."
-                        className="flex-1 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-[#1E1B4B]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const v = parseFloat(customMultInput);
-                          if (v >= 1) proposePenalty(undefined, v);
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-slate-700 text-white text-xs font-bold cursor-pointer"
-                      >
-                        Set
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between bg-purple-50/70 px-3 py-2 rounded-xl">
-                  <span className="text-xs font-bold text-[#1E1B4B]">
-                    Escalation: <strong>{(penaltyCfg?.proposed_multiplier ?? 2) <= 1 ? 'No Increase (1x)' : `${penaltyCfg?.proposed_multiplier}x`}</strong>
-                  </span>
-                  {currentPlayerId && (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => votePenalty('multiplier', true)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                          penaltyCfg?.multiplier_votes?.[currentPlayerId] === true
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-white border border-slate-200 text-slate-700'
-                        }`}
-                      >
-                        Agree
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => votePenalty('multiplier', false)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                          penaltyCfg?.multiplier_votes?.[currentPlayerId] === false
-                            ? 'bg-rose-600 text-white'
-                            : 'bg-white border border-slate-200 text-slate-700'
-                        }`}
-                      >
-                        No
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Bottom Game ID & Host Start CTA */}
@@ -420,20 +187,41 @@ export const WaitingRoomScreen: React.FC = () => {
             </div>
           )}
 
-          {/* Start Game CTA - ONLY VISIBLE TO HOST */}
+          {/* Host Action CTA: Proceed to Penalty Voting (Player Mode) OR Start Game (Classic Mode) */}
           {isHost ? (
-            <button
-              disabled={!canStartPlayerMode}
-              onClick={handleStartGame}
-              className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-base shadow-lg shadow-purple-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-            >
-              <span>{canStartPlayerMode ? 'Start Game' : 'Waiting for >50% Penalty Votes...'}</span>
-              <Play className="w-4 h-4 fill-white ml-1" />
-            </button>
+            isPlayerEntryMode ? (
+              <button
+                disabled={players.length < 2}
+                onClick={async () => {
+                  await openPenaltyVoting();
+                  navigate(`/penalty-vote/${gameId}`);
+                }}
+                className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-base shadow-lg shadow-purple-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <span>
+                  {players.length < 2
+                    ? 'Waiting for Players to Join...'
+                    : 'Next: Penalty & Multiplier Vote'}
+                </span>
+                <ArrowRight className="w-4 h-4 ml-1" />
+              </button>
+            ) : (
+              <button
+                onClick={handleStartGame}
+                className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-base shadow-lg shadow-purple-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <span>Start Game</span>
+                <Play className="w-4 h-4 fill-white ml-1" />
+              </button>
+            )
           ) : (
             <div className="w-full py-3.5 px-4 rounded-2xl bg-indigo-50/80 border border-indigo-100 flex items-center justify-center gap-2 text-indigo-700 text-xs font-bold">
               <span className="w-2 h-2 rounded-full bg-indigo-500 animate-ping" />
-              <span>Waiting for Host to start the game...</span>
+              <span>
+                {isPlayerEntryMode
+                  ? 'Waiting for Host to open Penalty Voting...'
+                  : 'Waiting for Host to start the game...'}
+              </span>
             </div>
           )}
         </div>

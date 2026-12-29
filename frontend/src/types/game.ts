@@ -27,9 +27,11 @@ export interface Round {
 }
 
 export interface PenaltyConfig {
-  proposed_penalty: number;
+  proposed_penalty: number | null;
+  proposed_multiplier: number | null;
+  is_proposed: boolean;
+  votes: Record<string, boolean>;
   penalty_votes: Record<string, boolean>;
-  proposed_multiplier: number;
   multiplier_votes: Record<string, boolean>;
   locked: boolean;
 }
@@ -71,6 +73,7 @@ export interface GameState {
   scoring_rule?: ScoringRule;
   score_entry_mode?: ScoreEntryMode;
   round_time_limit?: number;
+  penalty_voting_open?: boolean;
   status: GameStatus;
   createdAt: string;
   started_at?: string | null;

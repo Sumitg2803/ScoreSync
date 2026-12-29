@@ -29,10 +29,12 @@ class AuditEditModel(BaseModel):
     new_scores: Dict[str, float]
 
 class PenaltyConfigModel(BaseModel):
-    proposed_penalty: float = 5.0
-    penalty_votes: Dict[str, bool] = {}  # player_id -> agree (True/False)
-    proposed_multiplier: float = 2.0  # 1 (no increase), 2, 3, 4, or custom
-    multiplier_votes: Dict[str, bool] = {}  # player_id -> agree (True/False)
+    proposed_penalty: Optional[float] = None
+    proposed_multiplier: Optional[float] = None  # 1 (no increase), 2, 3, 4, or custom
+    is_proposed: bool = False
+    votes: Dict[str, bool] = {}  # single combined vote: player_id -> agree (True/False)
+    penalty_votes: Dict[str, bool] = {}
+    multiplier_votes: Dict[str, bool] = {}
     locked: bool = False
 
 class GameModel(BaseModel):
@@ -43,6 +45,7 @@ class GameModel(BaseModel):
     scoring_rule: ScoringRule = "highest_wins"
     score_entry_mode: ScoreEntryMode = "host"
     round_time_limit: int = 60  # seconds for player score entry
+    penalty_voting_open: bool = False
     status: GameStatus = "waiting"
     created_at: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
     started_at: Optional[str] = None  # UTC ISO timestamp when game actually started
@@ -65,6 +68,7 @@ class CreateGameRequest(BaseModel):
     scoring_rule: ScoringRule = "highest_wins"
     score_entry_mode: ScoreEntryMode = "host"
     host_name: Optional[str] = "Host"
+    round_time_limit: int = 60
 
 class UpdateAccessSettingsRequest(BaseModel):
     allow_players: bool
@@ -74,12 +78,12 @@ class UpdateRoundTimerRequest(BaseModel):
     round_time_limit: int
 
 class ProposePenaltyRequest(BaseModel):
-    proposed_penalty: Optional[float] = None
-    proposed_multiplier: Optional[float] = None
+    proposed_penalty: float
+    proposed_multiplier: float
 
 class VotePenaltyRequest(BaseModel):
-    vote_type: Literal["penalty", "multiplier"]
     agree: bool
+    vote_type: Optional[Literal["penalty", "multiplier"]] = None
     device_token: Optional[str] = None
     player_id: Optional[str] = None
 

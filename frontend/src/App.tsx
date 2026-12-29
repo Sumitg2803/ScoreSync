@@ -5,6 +5,7 @@ import { CreateGameScreen } from './screens/CreateGameScreen';
 import { GameCreatedScreen } from './screens/GameCreatedScreen';
 import { JoinGameScreen } from './screens/JoinGameScreen';
 import { WaitingRoomScreen } from './screens/WaitingRoomScreen';
+import { PenaltyVotingScreen } from './screens/PenaltyVotingScreen';
 import { HostDashboardScreen } from './screens/HostDashboardScreen';
 import { LeaderboardScreen } from './screens/LeaderboardScreen';
 import { ResultsScreen } from './screens/ResultsScreen';
@@ -107,6 +108,7 @@ export function App() {
         <Route path="/join-audience" element={<JoinGameScreen defaultMode="audience" />} />
         <Route path="/join-audience/:id" element={<JoinGameScreen defaultMode="audience" />} />
         <Route path="/lobby/:id" element={<WaitingRoomScreen />} />
+        <Route path="/penalty-vote/:id" element={<PenaltyVotingScreen />} />
         <Route path="/host-dashboard/:id" element={<HostDashboardScreen />} />
         <Route path="/leaderboard/:id" element={<LeaderboardScreen />} />
         <Route path="/results/:id" element={<ResultsScreen />} />

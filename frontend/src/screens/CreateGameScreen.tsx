@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { MobileContainer } from '../components/MobileContainer';
 import type { ScoringRule, ScoreEntryMode } from '../types/game';
 import { useGameStore } from '../store/useGameStore';
-import { ArrowLeft, ArrowRight, Gamepad2, Trophy, ArrowDown, HelpCircle, User, Crown, Users, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Gamepad2, Trophy, ArrowDown, HelpCircle, User, Crown, Users, Sparkles, Clock } from 'lucide-react';
 import { GameControllerAccent } from '../components/Illustrations';
 
 export const CreateGameScreen: React.FC = () => {
@@ -14,7 +14,15 @@ export const CreateGameScreen: React.FC = () => {
   const [hostName, setHostName] = useState('');
   const [scoringRule, setScoringRule] = useState<ScoringRule>('highest_wins');
   const [scoreEntryMode, setScoreEntryMode] = useState<ScoreEntryMode | null>(null);
+  const [step, setStep] = useState<'details' | 'timer'>('details');
+  const [timerChoice, setTimerChoice] = useState<'30' | '60' | '90' | 'custom'>('60');
+  const [customTimer, setCustomTimer] = useState<string>('');
   const [isLoading, setIsLoading] = useState(false);
+
+  const resolvedTimerSeconds =
+    timerChoice === 'custom' ? parseInt(customTimer, 10) : parseInt(timerChoice, 10);
+  const isTimerValid =
+    timerChoice !== 'custom' || (!Number.isNaN(resolvedTimerSeconds) && resolvedTimerSeconds >= 10 && resolvedTimerSeconds <= 600);
 
   const handleCreate = async () => {
     if (!gameName.trim()) {
@@ -29,9 +37,23 @@ export const CreateGameScreen: React.FC = () => {
       alert('Please choose who enters scores');
       return;
     }
+    if (scoreEntryMode === 'player' && step === 'details') {
+      setStep('timer');
+      return;
+    }
+    if (scoreEntryMode === 'player' && !isTimerValid) {
+      alert('Please enter a valid custom time between 10 and 600 seconds.');
+      return;
+    }
     try {
       setIsLoading(true);
-      const newGame = await createGame(gameName.trim(), scoringRule, hostName.trim(), scoreEntryMode);
+      const newGame = await createGame(
+        gameName.trim(),
+        scoringRule,
+        hostName.trim(),
+        scoreEntryMode,
+        scoreEntryMode === 'player' ? resolvedTimerSeconds : 60
+      );
       navigate(`/game-created/${newGame.id}`);
     } catch (err: any) {
       alert(err.message || 'Failed to create game');
@@ -39,6 +61,92 @@ export const CreateGameScreen: React.FC = () => {
       setIsLoading(false);
     }
   };
+
+  if (step === 'timer') {
+    return (
+      <MobileContainer>
+        <div className="flex-1 flex flex-col justify-between p-6 pt-8 pb-8 relative">
+          <div>
+            <button
+              onClick={() => setStep('details')}
+              className="p-2 -ml-2 rounded-xl text-slate-700 hover:bg-white/60 transition cursor-pointer"
+            >
+              <ArrowLeft className="w-6 h-6 stroke-[2.5]" />
+            </button>
+
+            <div className="mt-4 mb-8">
+              <div className="w-12 h-12 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center mb-4">
+                <Clock className="w-6 h-6" />
+              </div>
+              <h1 className="text-2xl font-bold text-[#1E1B4B]">Score Entry Time</h1>
+              <p className="text-sm text-slate-500 font-medium mt-1">
+                How much time should each player get to submit their score per round?
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { id: '30', label: '30 Seconds', sub: 'Fast pace' },
+                  { id: '60', label: '60 Seconds', sub: 'Balanced' },
+                  { id: '90', label: '90 Seconds', sub: 'Relaxed' },
+                  { id: 'custom', label: 'Custom', sub: '10 – 600 sec' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setTimerChoice(opt.id as '30' | '60' | '90' | 'custom')}
+                    className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                      timerChoice === opt.id
+                        ? 'bg-purple-700 text-white border-purple-700 shadow-md shadow-purple-500/25'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-purple-300'
+                    }`}
+                  >
+                    <span className="text-sm font-black block">{opt.label}</span>
+                    <span className={`text-[11px] font-semibold ${timerChoice === opt.id ? 'text-purple-200' : 'text-slate-400'}`}>
+                      {opt.sub}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Custom input box ONLY visible when Custom is selected */}
+              {timerChoice === 'custom' && (
+                <div className="p-4 rounded-2xl bg-white border border-purple-200 shadow-xs space-y-2">
+                  <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider">
+                    Enter Custom Time (Seconds)
+                  </label>
+                  <input
+                    type="number"
+                    min={10}
+                    max={600}
+                    value={customTimer}
+                    onChange={(e) => setCustomTimer(e.target.value)}
+                    placeholder="e.g. 45 (between 10 and 600)"
+                    autoFocus
+                    className="w-full bg-slate-50 px-4 py-3 rounded-xl border border-slate-200 text-[#1E1B4B] font-bold text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/50"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="relative pt-6">
+            <button
+              onClick={handleCreate}
+              disabled={!isTimerValid || isLoading}
+              className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-base shadow-lg shadow-purple-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              <span>{isLoading ? 'Creating...' : 'Generate Game Code & QR'}</span>
+              <ArrowRight className="w-5 h-5 ml-1 stroke-[2.5]" />
+            </button>
+
+            <GameControllerAccent className="absolute -bottom-6 right-0" />
+          </div>
+        </div>
+      </MobileContainer>
+    );
+  }
 
   return (
     <MobileContainer>
