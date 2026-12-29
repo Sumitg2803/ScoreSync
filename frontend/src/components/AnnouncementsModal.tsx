@@ -16,6 +16,27 @@ interface AnnouncementsModalProps {
   isLoading?: boolean;
 }
 
+function renderFormattedText(text: string): React.ReactNode {
+  const parts = text.split(/(\*[^*\n]+\*|_[^_\n]+_)/g);
+  return parts.map((part, i) => {
+    if (part.length >= 3 && part.startsWith('*') && part.endsWith('*')) {
+      return (
+        <strong key={i} className="font-black text-[#1E1B4B]">
+          {renderFormattedText(part.slice(1, -1))}
+        </strong>
+      );
+    }
+    if (part.length >= 3 && part.startsWith('_') && part.endsWith('_')) {
+      return (
+        <em key={i} className="italic">
+          {renderFormattedText(part.slice(1, -1))}
+        </em>
+      );
+    }
+    return part;
+  });
+}
+
 export const AnnouncementsModal: React.FC<AnnouncementsModalProps> = ({
   isOpen,
   onClose,
@@ -85,8 +106,8 @@ export const AnnouncementsModal: React.FC<AnnouncementsModalProps> = ({
                     key={item.id}
                     className="p-3.5 rounded-2xl bg-purple-50/70 border border-purple-100 space-y-2"
                   >
-                    <p className="text-xs font-semibold text-[#1E1B4B] leading-relaxed whitespace-pre-wrap break-words">
-                      {item.message}
+                    <p className="text-xs font-medium text-[#1E1B4B] leading-relaxed whitespace-pre-wrap break-words">
+                      {renderFormattedText(item.message)}
                     </p>
                     <div className="flex items-center gap-1.5 text-[10px] font-bold text-purple-700/80">
                       <CalendarClock className="w-3 h-3 shrink-0" />
