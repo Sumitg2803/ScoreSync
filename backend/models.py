@@ -100,6 +100,9 @@ class ReviewPlayerScoreRequest(BaseModel):
     player_id: str
     decision: Literal["approve", "decline"]
 
+class NudgePlayerRequest(BaseModel):
+    player_id: str
+
 class HostFillTimeoutRequest(BaseModel):
     player_id: str
     score: float

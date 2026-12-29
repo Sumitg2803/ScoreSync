@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { Check, X, Clock, RotateCcw, Sparkles, AlertTriangle, Send } from 'lucide-react';
+import React, { useEffect, useState, useRef } from 'react';
+import { Check, X, Clock, RotateCcw, Sparkles, AlertTriangle, Send, Bell } from 'lucide-react';
 import type { GameState } from '../types/game';
 import { useGameStore } from '../store/useGameStore';
+import { soundEffects } from '../utils/soundEffects';
 
 interface PlayerRoundEvaluationPanelProps {
   game: GameState;
@@ -13,17 +14,23 @@ export const PlayerRoundEvaluationPanel: React.FC<PlayerRoundEvaluationPanelProp
   const reviewPlayerScore = useGameStore((state) => state.reviewPlayerScore);
   const hostFillTimeoutScore = useGameStore((state) => state.hostFillTimeoutScore);
   const finalizePlayerRound = useGameStore((state) => state.finalizePlayerRound);
+  const nudgePlayer = useGameStore((state) => state.nudgePlayer);
 
   const [hostScoreInput, setHostScoreInput] = useState('');
   const [timeoutInputs, setTimeoutInputs] = useState<Record<string, string>>({});
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [nudgedId, setNudgedId] = useState<string | null>(null);
   const [isFinalizing, setIsFinalizing] = useState(false);
+  const rang15Ref = useRef(false);
+  const rang5Ref = useRef(false);
 
   const entry = game.active_round_entry;
   const hostId = game.hostId || game.host_id;
 
   useEffect(() => {
+    rang15Ref.current = false;
+    rang5Ref.current = false;
     if (!entry?.expires_at) return;
     const expMs = new Date(entry.expires_at).getTime();
     const tick = () => {
@@ -33,6 +40,18 @@ export const PlayerRoundEvaluationPanel: React.FC<PlayerRoundEvaluationPanelProp
     const timer = setInterval(tick, 500);
     return () => clearInterval(timer);
   }, [entry?.expires_at]);
+
+  useEffect(() => {
+    if (!entry || secondsLeft <= 0) return;
+    if (secondsLeft <= 15 && secondsLeft > 5 && !rang15Ref.current) {
+      rang15Ref.current = true;
+      soundEffects.playTimerBell(false);
+    } else if (secondsLeft <= 5 && !rang5Ref.current) {
+      rang15Ref.current = true;
+      rang5Ref.current = true;
+      soundEffects.playTimerBell(true);
+    }
+  }, [secondsLeft, entry]);
 
   if (!entry) return null;
 
@@ -71,8 +90,8 @@ export const PlayerRoundEvaluationPanel: React.FC<PlayerRoundEvaluationPanelProp
           className={`px-3 py-1 rounded-xl text-xs font-black flex items-center gap-1.5 tabular-nums ${
             isTimedOut
               ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-              : secondsLeft <= 10
-              ? 'bg-amber-500/20 text-amber-300 animate-pulse'
+              : secondsLeft <= 15
+              ? `bg-rose-500/25 text-rose-300 border border-rose-500/50 ${secondsLeft <= 5 ? 'animate-pulse' : ''}`
               : 'bg-purple-900/60 text-purple-200 border border-purple-700/50'
           }`}
         >
@@ -161,6 +180,26 @@ export const PlayerRoundEvaluationPanel: React.FC<PlayerRoundEvaluationPanelProp
                         : '⏳ Waiting for player...'}
                     </span>
                   </div>
+
+                  {(!st || st === 'revoked') && !isTimedOut && (
+                    <button
+                      type="button"
+                      disabled={nudgedId === p.id}
+                      onClick={async () => {
+                        setNudgedId(p.id);
+                        try {
+                          await nudgePlayer(p.id);
+                        } finally {
+                          setTimeout(() => setNudgedId((cur) => (cur === p.id ? null : cur)), 2000);
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-300 text-[10px] font-black flex items-center gap-1 cursor-pointer shrink-0 transition"
+                      title="Nudge slow player"
+                    >
+                      <Bell className="w-3 h-3" />
+                      <span>{nudgedId === p.id ? 'Nudged!' : 'Nudge'}</span>
+                    </button>
+                  )}
 
                   {st === 'pending' && (
                     <div className="flex items-center gap-1.5 shrink-0">

@@ -22,7 +22,7 @@ from .models import (
     JoinSpectatorRequest, UpdateAccessSettingsRequest,
     UpdateRoundTimerRequest, ProposePenaltyRequest, VotePenaltyRequest,
     SubmitPlayerScoreRequest, RevokePlayerScoreRequest, ReviewPlayerScoreRequest,
-    HostFillTimeoutRequest, EditDisputeRespondRequest, EditDisputeVoteRequest,
+    HostFillTimeoutRequest, EditDisputeRespondRequest, EditDisputeVoteRequest, NudgePlayerRequest,
     FeedbackModel, CreateFeedbackRequest, UpdateFeedbackStatusRequest,
     MaintenanceConfigModel, UpdateMaintenanceRequest,
     PurgeStorageRequest, BroadcastAlertRequest, CreateAnnouncementRequest,
@@ -1079,6 +1079,35 @@ async def submit_player_score(
     return game_res
 
 
+@app.post("/api/games/{game_id}/rounds/nudge")
+async def nudge_slow_player(
+    game_id: str,
+    req: NudgePlayerRequest,
+    x_host_token: Optional[str] = Header(None),
+):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    game = GameModel(**game_dict)
+    if not game.active_round_entry:
+        raise HTTPException(status_code=400, detail="No active round entry right now.")
+
+    target = next((p for p in game.players if p.id == req.player_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Player not found.")
+
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(
+        game.id,
+        "PLAYER_NUDGED",
+        game_res,
+        meta={
+            "target_player_id": target.id,
+            "player_name": target.name,
+            "message": "⏰ Everyone is waiting for your score!",
+        },
+    )
+    return {"status": "nudged", "player_id": target.id}
+
+
 @app.post("/api/games/{game_id}/rounds/revoke-score")
 async def revoke_player_score(
     game_id: str,
@@ -1117,6 +1146,35 @@ async def revoke_player_score(
     return game_res
 
 
+@app.post("/api/games/{game_id}/rounds/nudge")
+async def nudge_slow_player(
+    game_id: str,
+    req: NudgePlayerRequest,
+    x_host_token: Optional[str] = Header(None),
+):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    game = GameModel(**game_dict)
+    if not game.active_round_entry:
+        raise HTTPException(status_code=400, detail="No active round entry right now.")
+
+    target = next((p for p in game.players if p.id == req.player_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Player not found.")
+
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(
+        game.id,
+        "PLAYER_NUDGED",
+        game_res,
+        meta={
+            "target_player_id": target.id,
+            "player_name": target.name,
+            "message": "⏰ Everyone is waiting for your score!",
+        },
+    )
+    return {"status": "nudged", "player_id": target.id}
+
+
 @app.post("/api/games/{game_id}/rounds/review-score")
 async def review_player_score(game_id: str, req: ReviewPlayerScoreRequest, x_host_token: Optional[str] = Header(None)):
     game_dict = await verify_host_token(game_id.upper(), x_host_token)
@@ -1143,6 +1201,35 @@ async def review_player_score(game_id: str, req: ReviewPlayerScoreRequest, x_hos
     game_res = serialize_public_game(game)
     await manager.broadcast_game_update(game.id, "ROUND_SUBMISSION_UPDATED", game_res)
     return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/nudge")
+async def nudge_slow_player(
+    game_id: str,
+    req: NudgePlayerRequest,
+    x_host_token: Optional[str] = Header(None),
+):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    game = GameModel(**game_dict)
+    if not game.active_round_entry:
+        raise HTTPException(status_code=400, detail="No active round entry right now.")
+
+    target = next((p for p in game.players if p.id == req.player_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Player not found.")
+
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(
+        game.id,
+        "PLAYER_NUDGED",
+        game_res,
+        meta={
+            "target_player_id": target.id,
+            "player_name": target.name,
+            "message": "⏰ Everyone is waiting for your score!",
+        },
+    )
+    return {"status": "nudged", "player_id": target.id}
 
 
 @app.post("/api/games/{game_id}/rounds/host-fill-timeout")
@@ -1181,6 +1268,35 @@ async def host_fill_timeout_score(game_id: str, req: HostFillTimeoutRequest, x_h
     game_res = serialize_public_game(game)
     await manager.broadcast_game_update(game.id, "ROUND_SUBMISSION_UPDATED", game_res)
     return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/nudge")
+async def nudge_slow_player(
+    game_id: str,
+    req: NudgePlayerRequest,
+    x_host_token: Optional[str] = Header(None),
+):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    game = GameModel(**game_dict)
+    if not game.active_round_entry:
+        raise HTTPException(status_code=400, detail="No active round entry right now.")
+
+    target = next((p for p in game.players if p.id == req.player_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Player not found.")
+
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(
+        game.id,
+        "PLAYER_NUDGED",
+        game_res,
+        meta={
+            "target_player_id": target.id,
+            "player_name": target.name,
+            "message": "⏰ Everyone is waiting for your score!",
+        },
+    )
+    return {"status": "nudged", "player_id": target.id}
 
 
 @app.post("/api/games/{game_id}/rounds/finalize")

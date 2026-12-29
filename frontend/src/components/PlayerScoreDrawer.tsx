@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, AlertTriangle, RotateCcw, Send, HeartHandshake } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
+import { soundEffects } from '../utils/soundEffects';
 
 export const PlayerScoreDrawer: React.FC = () => {
   const currentGame = useGameStore((state) => state.currentGame);
@@ -16,6 +17,8 @@ export const PlayerScoreDrawer: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
+  const rang15Ref = useRef(false);
+  const rang5Ref = useRef(false);
   const [cheatInfo, setCheatInfo] = useState<{
     is_flagged: boolean;
     next_penalty: number;
@@ -48,6 +51,8 @@ export const PlayerScoreDrawer: React.FC = () => {
   }, [isOpen, entry?.round_number, status, fetchMyCheatStatus]);
 
   useEffect(() => {
+    rang15Ref.current = false;
+    rang5Ref.current = false;
     if (!entry?.expires_at) return;
     const expMs = new Date(entry.expires_at).getTime();
     const tick = () => {
@@ -58,6 +63,18 @@ export const PlayerScoreDrawer: React.FC = () => {
     const timer = setInterval(tick, 500);
     return () => clearInterval(timer);
   }, [entry?.expires_at]);
+
+  useEffect(() => {
+    if (!isOpen || status === 'pending' || status === 'approved' || secondsLeft <= 0) return;
+    if (secondsLeft <= 15 && secondsLeft > 5 && !rang15Ref.current) {
+      rang15Ref.current = true;
+      soundEffects.playTimerBell(false);
+    } else if (secondsLeft <= 5 && !rang5Ref.current) {
+      rang15Ref.current = true;
+      rang5Ref.current = true;
+      soundEffects.playTimerBell(true);
+    }
+  }, [secondsLeft, isOpen, status]);
 
   if (!isOpen || !entry) return null;
 
@@ -125,10 +142,10 @@ export const PlayerScoreDrawer: React.FC = () => {
 
             {status !== 'pending' && status !== 'approved' && (
               <div
-                className={`px-3 py-1.5 rounded-xl font-black text-xs flex items-center gap-1.5 tabular-nums ${
-                  secondsLeft <= 10
-                    ? 'bg-rose-100 text-rose-700 animate-pulse'
-                    : 'bg-purple-100 text-purple-900'
+                className={`px-3 py-1.5 rounded-xl font-black text-xs flex items-center gap-1.5 tabular-nums border ${
+                  secondsLeft <= 15
+                    ? `bg-rose-100 text-rose-700 border-rose-300 ${secondsLeft <= 5 ? 'animate-pulse' : ''}`
+                    : 'bg-purple-100 text-purple-900 border-purple-200'
                 }`}
               >
                 <Clock className="w-3.5 h-3.5" />

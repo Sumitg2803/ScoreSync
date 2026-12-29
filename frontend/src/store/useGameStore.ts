@@ -58,6 +58,7 @@ interface GameStore {
   submitPlayerScore: (score: number) => Promise<void>;
   revokePlayerScore: () => Promise<void>;
   reviewPlayerScore: (playerId: string, decision: 'approve' | 'decline') => Promise<void>;
+  nudgePlayer: (playerId: string) => Promise<void>;
   hostFillTimeoutScore: (playerId: string, score: number, applyPenalty: boolean) => Promise<void>;
   finalizePlayerRound: () => Promise<void>;
   respondEditDispute: (decision: 'approve' | 'decline') => Promise<void>;
@@ -262,6 +263,15 @@ export const useGameStore = create<GameStore>()(
           body: JSON.stringify({ player_id: playerId, decision }),
         });
         set({ currentGame: data });
+      },
+
+      nudgePlayer: async (playerId: string) => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        await apiRequest(`/api/games/${currentGame.id}/rounds/nudge`, {
+          method: 'POST',
+          body: JSON.stringify({ player_id: playerId }),
+        });
       },
 
       hostFillTimeoutScore: async (playerId: string, score: number, applyPenalty: boolean) => {
@@ -622,9 +632,26 @@ export const useGameStore = create<GameStore>()(
               }, 2200);
             }
 
+            if (data.event === 'PLAYER_NUDGED' && data.meta) {
+              const { currentPlayerId, isSpectator, addToast } = get();
+              if (!isSpectator && data.meta.target_player_id === currentPlayerId) {
+                soundEffects.playNudgeBell();
+                addToast('info', data.meta.message || '⏰ Everyone is waiting for your score!');
+              }
+              return;
+            }
+
+            if (data.event === 'SCORE_DECLINED' && data.meta) {
+              const { currentPlayerId, isSpectator } = get();
+              if (!isSpectator && data.meta.target_player_id === currentPlayerId) {
+                soundEffects.playPenaltyHit();
+              }
+            }
+
             if (data.event === 'EDIT_DISPUTE_RESOLVED' && data.meta) {
               const { currentPlayerId, addToast } = get();
               if (data.meta.outcome === 'host_won' && data.meta.target_player_id === currentPlayerId) {
+                soundEffects.playPenaltyHit();
                 addToast('info', data.meta.taunt || '😏 Nice try! Better staying honest next time — penalty applied!');
               } else if (data.meta.outcome === 'player_won') {
                 addToast('info', '⚖️ Majority sided with the player — score kept unchanged!');

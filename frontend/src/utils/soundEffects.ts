@@ -210,6 +210,93 @@ class SoundEffectsManager {
     osc.start(now);
     osc.stop(now + 0.08);
   }
+
+  /**
+   * ⏰ Countdown warning bell (15s single bell, 5s urgent double bell)
+   */
+  public playTimerBell(urgent = false) {
+    if (this.muted) return;
+    const ctx = this.getAudioContext();
+    if (!ctx) return;
+
+    this.triggerHaptic(urgent ? [120, 60, 120] : 90);
+
+    const now = ctx.currentTime;
+    const rings = urgent
+      ? [
+          { freq: 1174.66, time: 0, dur: 0.18 },
+          { freq: 1396.91, time: 0.16, dur: 0.25 },
+        ]
+      : [{ freq: 987.77, time: 0, dur: 0.22 }];
+
+    rings.forEach(({ freq, time, dur }) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + time);
+      gain.gain.setValueAtTime(0.001, now + time);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + time + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + time + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + time);
+      osc.stop(now + time + dur + 0.03);
+    });
+  }
+
+  /**
+   * 🔔 Playful Nudge Bell when Host nudges a slow player
+   */
+  public playNudgeBell() {
+    if (this.muted) return;
+    const ctx = this.getAudioContext();
+    if (!ctx) return;
+
+    this.triggerHaptic([150, 80, 150]);
+
+    const now = ctx.currentTime;
+    const notes = [
+      { freq: 880, time: 0, dur: 0.14 },
+      { freq: 1318.51, time: 0.11, dur: 0.24 },
+    ];
+    notes.forEach(({ freq, time, dur }) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + time);
+      gain.gain.setValueAtTime(0.001, now + time);
+      gain.gain.exponentialRampToValueAtTime(0.2, now + time + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + time + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + time);
+      osc.stop(now + time + dur + 0.03);
+    });
+  }
+
+  /**
+   * 💥 Playful low buzz when a penalty / decline hits
+   */
+  public playPenaltyHit() {
+    if (this.muted) return;
+    const ctx = this.getAudioContext();
+    if (!ctx) return;
+
+    this.triggerHaptic([100, 50, 100]);
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(110, now + 0.26);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.3);
+  }
 }
 
 export const soundEffects = new SoundEffectsManager();
