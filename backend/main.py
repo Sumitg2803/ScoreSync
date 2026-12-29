@@ -2381,8 +2381,37 @@ async def purge_storage(req: PurgeStorageRequest, request: Request):
             "created_at": {"$lt": cutoff}
         })
         deleted_count = res_games.deleted_count + res_hist.deleted_count
+    elif req.purge_type == "custom_duration":
+        if not req.start_date or not req.end_date:
+            raise HTTPException(status_code=400, detail="Please select both Start Date and End Date.")
+        if req.start_date > req.end_date:
+            raise HTTPException(status_code=400, detail="Start Date must be on or before End Date.")
+        start_iso = f"{req.start_date}T00:00:00"
+        end_iso = f"{req.end_date}T23:59:59.999999"
+        date_range_query = {"created_at": {"$gte": start_iso, "$lte": end_iso}}
+        res_games = await db.games.delete_many({
+            "$or": [
+                {"created_at": {"$gte": start_iso, "$lte": end_iso}},
+                {"started_at": {"$gte": start_iso, "$lte": end_iso}},
+            ]
+        })
+        res_hist = await db.match_history.delete_many({
+            "$or": [
+                {"created_at": {"$gte": start_iso, "$lte": end_iso}},
+                {"started_at": {"$gte": start_iso, "$lte": end_iso}},
+            ]
+        })
+        res_visits = await db.site_visits.delete_many(date_range_query)
+        deleted_count = res_games.deleted_count + res_hist.deleted_count + res_visits.deleted_count
+        asyncio.create_task(manager.broadcast_admin_live_snapshot())
+    elif req.purge_type == "delete_all":
+        res_games = await db.games.delete_many({})
+        res_hist = await db.match_history.delete_many({})
+        res_visits = await db.site_visits.delete_many({})
+        deleted_count = res_games.deleted_count + res_hist.deleted_count + res_visits.deleted_count
+        asyncio.create_task(manager.broadcast_admin_live_snapshot())
     else:
-        raise HTTPException(status_code=400, detail="Invalid purge_type. Use 'stale_games' or 'completed_older_than_days'")
+        raise HTTPException(status_code=400, detail="Invalid purge_type.")
 
     # Log action
     client_ip = request.client.host if request.client else "unknown"

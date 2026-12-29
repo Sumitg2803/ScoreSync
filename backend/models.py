@@ -174,8 +174,10 @@ class UpdateMaintenanceRequest(BaseModel):
     scheduled_end: Optional[str] = None
 
 class PurgeStorageRequest(BaseModel):
-    purge_type: str  # "stale_games" (0 rounds, >24h) or "completed_older_than_days"
+    purge_type: str  # "stale_games" | "completed_older_than_days" | "custom_duration" | "delete_all"
     days: Optional[int] = 30
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
 
 class BroadcastAlertRequest(BaseModel):
     message: str
