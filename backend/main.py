@@ -2,6 +2,9 @@ import os
 import json
 import hmac
 import hashlib
+import base64
+import urllib.request
+import urllib.error
 import random
 import string
 import secrets
@@ -2388,6 +2391,90 @@ async def get_system_metrics():
         },
         "timestamp": datetime.utcnow().isoformat()
     }
+
+# ----------------- Voluntary Support ("Buy Me a Coffee" via Razorpay) -----------------
+
+RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "").strip()
+RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "").strip()
+
+class CreateTipOrderRequest(BaseModel):
+    amount_inr: int
+    supporter_name: Optional[str] = None
+
+class VerifyTipPaymentRequest(BaseModel):
+    razorpay_order_id: str
+    razorpay_payment_id: str
+    razorpay_signature: str
+    amount_inr: int
+    supporter_name: Optional[str] = None
+
+def _razorpay_create_order_sync(amount_paise: int, receipt: str) -> dict:
+    auth_raw = f"{RAZORPAY_KEY_ID}:{RAZORPAY_KEY_SECRET}".encode("utf-8")
+    auth_b64 = base64.b64encode(auth_raw).decode("ascii")
+    payload = json.dumps({
+        "amount": amount_paise,
+        "currency": "INR",
+        "receipt": receipt,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.razorpay.com/v1/orders",
+        data=payload,
+        method="POST",
+        headers={
+            "Authorization": f"Basic {auth_b64}",
+            "Content-Type": "application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+@app.post("/api/payments/create-tip-order")
+async def create_tip_order(req: CreateTipOrderRequest):
+    if not RAZORPAY_KEY_ID or not RAZORPAY_KEY_SECRET:
+        raise HTTPException(
+            status_code=503,
+            detail="Razorpay is not configured yet. Please add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Render Environment Variables.",
+        )
+    amt = int(req.amount_inr)
+    if amt < 1 or amt > 50000:
+        raise HTTPException(status_code=400, detail="Amount must be between ₹1 and ₹50,000.")
+
+    receipt = f"tip_{secrets.token_hex(6)}"
+    try:
+        order = await asyncio.to_thread(_razorpay_create_order_sync, amt * 100, receipt)
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8", errors="ignore")
+        raise HTTPException(status_code=502, detail=f"Razorpay error: {err_body or e.reason}")
+    except Exception:
+        raise HTTPException(status_code=502, detail="Could not connect to Razorpay. Please try again.")
+
+    return {
+        "order_id": order["id"],
+        "amount": order["amount"],
+        "currency": order.get("currency", "INR"),
+        "key_id": RAZORPAY_KEY_ID,
+    }
+
+@app.post("/api/payments/verify-tip")
+async def verify_tip_payment(req: VerifyTipPaymentRequest):
+    if not RAZORPAY_KEY_SECRET:
+        raise HTTPException(status_code=503, detail="Razorpay secret not configured.")
+    body = f"{req.razorpay_order_id}|{req.razorpay_payment_id}".encode("utf-8")
+    expected = hmac.new(RAZORPAY_KEY_SECRET.encode("utf-8"), body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, req.razorpay_signature):
+        raise HTTPException(status_code=400, detail="Invalid payment signature.")
+
+    db = get_database()
+    await db.tips.insert_one({
+        "id": secrets.token_hex(6),
+        "order_id": req.razorpay_order_id,
+        "payment_id": req.razorpay_payment_id,
+        "amount_inr": int(req.amount_inr),
+        "supporter_name": (req.supporter_name or "Anonymous").strip()[:60] or "Anonymous",
+        "created_at": datetime.utcnow().isoformat() + "Z",
+    })
+    return {"verified": True}
+
 
 # ----------------- Website Visit Tracking (>10s Active Engagement) -----------------
 

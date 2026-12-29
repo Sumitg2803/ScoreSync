@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MobileContainer } from '../components/MobileContainer';
 import { useGameStore } from '../store/useGameStore';
 import { TrophyIllustration } from '../components/Illustrations';
-import { Eye } from 'lucide-react';
+import { Eye, Coffee } from 'lucide-react';
+import { SupportCoffeeModal } from '../components/SupportCoffeeModal';
 import confetti from 'canvas-confetti';
 import { calculateGameBadges } from '../utils/badgeCalculations';
 import { GameBadgesSection } from '../components/GameBadgesSection';
@@ -22,6 +23,7 @@ export const ResultsScreen: React.FC = () => {
   const leaveSpectator = useGameStore((state) => state.leaveSpectator);
   const resetCurrentGame = useGameStore((state) => state.resetCurrentGame);
   const connectWebSocket = useGameStore((state) => state.connectWebSocket);
+  const [isCoffeeOpen, setIsCoffeeOpen] = useState(false);
 
   const gameId = currentGame?.id;
 
@@ -225,7 +227,21 @@ export const ResultsScreen: React.FC = () => {
           >
             Home
           </button>
+
+          <button
+            type="button"
+            onClick={() => setIsCoffeeOpen(true)}
+            className="w-full py-2.5 px-4 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+          >
+            <Coffee className="w-3.5 h-3.5 text-amber-600" />
+            <span>Enjoyed the match? Buy Me a Coffee</span>
+          </button>
         </div>
+
+        <SupportCoffeeModal
+          isOpen={isCoffeeOpen}
+          onClose={() => setIsCoffeeOpen(false)}
+        />
       </div>
     </MobileContainer>
   );

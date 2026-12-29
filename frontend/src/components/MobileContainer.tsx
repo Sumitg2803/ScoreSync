@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Mail, MessageSquare, Bug, Sparkles } from 'lucide-react';
+import { Mail, MessageSquare, Bug, Sparkles, Coffee } from 'lucide-react';
 import { FeedbackModal } from './FeedbackModal';
+import { SupportCoffeeModal } from './SupportCoffeeModal';
 import { useGameStore } from '../store/useGameStore';
 import { computeEffectiveMaintenance } from './MaintenanceOverlay';
 
@@ -16,6 +17,7 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
   className = '',
 }) => {
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+  const [isCoffeeOpen, setIsCoffeeOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'feedback' | 'report'>('feedback');
   const maintenance = useGameStore((state) => state.maintenance);
   const { disableFeedback, masterShutdown } = computeEffectiveMaintenance(maintenance);
@@ -104,6 +106,15 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
                     <span>Report a Problem</span>
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsCoffeeOpen(true)}
+                  className="w-full py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 hover:to-orange-500/30 border border-amber-400/40 text-amber-200 transition active:scale-[0.98] cursor-pointer"
+                >
+                  <Coffee className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Enjoying ScoreSync? Buy Me a Coffee</span>
+                </button>
               </div>
 
               {/* Contact Details */}
@@ -133,6 +144,12 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
           isOpen={isFeedbackOpen}
           onClose={() => setIsFeedbackOpen(false)}
           initialMode={modalMode}
+        />
+
+        {/* Buy Me a Coffee Modal (Razorpay) */}
+        <SupportCoffeeModal
+          isOpen={isCoffeeOpen}
+          onClose={() => setIsCoffeeOpen(false)}
         />
       </div>
     </div>
