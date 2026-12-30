@@ -173,10 +173,10 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     <span className="text-lg">🃏</span>
                     <div>
                       <span className="font-bold text-xs text-[#1E1B4B] block">
-                        Uno, Rummy, Teen Patti & Bluff
+                        Uno &amp; Family Card Nights
                       </span>
                       <p className="text-[11px] text-slate-500 leading-relaxed mt-0.5">
-                        Tally card penalty points or poker chips round-by-round. Switch to <strong>Lowest Score Wins</strong> mode for Uno and watch standings adjust instantly!
+                        Tally round-by-round points for friendly Uno or board-game nights. Switch to <strong>Lowest Score Wins</strong> mode for Uno and watch standings adjust instantly!
                       </p>
                     </div>
                   </div>
