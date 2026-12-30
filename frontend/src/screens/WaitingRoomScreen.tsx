@@ -6,6 +6,7 @@ import { Avatar } from '../components/Avatar';
 import { CancelGameModal } from '../components/CancelGameModal';
 import { HostSettingsModal } from '../components/HostSettingsModal';
 import { ToastContainer } from '../components/ToastContainer';
+import { ConnectionSignalBadge } from '../components/ConnectionSignalBadge';
 import { ArrowLeft, Play, Copy, Check, Users, Eye, Settings, Lock, ArrowRight } from 'lucide-react';
 
 export const WaitingRoomScreen: React.FC = () => {
@@ -95,6 +96,7 @@ export const WaitingRoomScreen: React.FC = () => {
             </button>
 
             <div className="flex items-center gap-2">
+              <ConnectionSignalBadge />
               {isHost && (
                 <button
                   onClick={() => setIsSettingsModalOpen(true)}
@@ -118,8 +120,12 @@ export const WaitingRoomScreen: React.FC = () => {
           </div>
 
           <div className="text-center mt-1 mb-6">
-            <h1 className="text-2xl font-bold text-[#1E1B4B]">Room Lobby</h1>
-            <p className="text-sm text-slate-500 font-medium mt-1">Waiting for more players...</p>
+            <h1 className="text-2xl font-bold text-[#1E1B4B] truncate">
+              {currentGame?.name || 'Room Lobby'}
+            </h1>
+            <p className="text-sm text-slate-500 font-medium mt-1">
+              Room Lobby • Waiting for players...
+            </p>
           </div>
 
           {/* Player Crowd Silhouette Banner */}

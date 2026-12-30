@@ -13,7 +13,8 @@ export const HostChallengeOverlay: React.FC = () => {
   const [isBusy, setIsBusy] = useState(false);
 
   const challenge = currentGame?.pending_host_challenge;
-  if (!challenge || isSpectator || !currentPlayerId || !currentGame) return null;
+  if (!challenge || !currentGame) return null;
+  if (!isSpectator && !currentPlayerId) return null;
 
   const hostId = currentGame.hostId || currentGame.host_id || '';
   const hostPlayer = currentGame.players.find((p) => p.id === hostId);
@@ -53,7 +54,7 @@ export const HostChallengeOverlay: React.FC = () => {
       ? 'bg-rose-50 border-rose-500 text-rose-800'
       : 'bg-slate-50 border-slate-200 text-slate-700';
 
-  const myVote = votes[currentPlayerId];
+  const myVote = currentPlayerId ? votes[currentPlayerId] : undefined;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
@@ -97,7 +98,11 @@ export const HostChallengeOverlay: React.FC = () => {
           {!canFinalize && eligibleCount > 0 ? ` (need ${requiredVotes} / 70% to finalize)` : ''}
         </p>
 
-        {isHostUser ? (
+        {isSpectator ? (
+          <p className="text-[11px] text-purple-700 font-bold bg-purple-50 py-2.5 px-3 rounded-xl">
+            👀 Watching live room vote...
+          </p>
+        ) : isHostUser ? (
           <p className="text-[11px] text-rose-700 font-bold bg-rose-50 py-2.5 px-3 rounded-xl">
             Host cannot vote on their own challenge. Waiting for players...
           </p>

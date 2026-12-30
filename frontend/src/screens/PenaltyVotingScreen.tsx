@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { MobileContainer } from '../components/MobileContainer';
 import { useGameStore } from '../store/useGameStore';
 import { ToastContainer } from '../components/ToastContainer';
+import { ConnectionSignalBadge } from '../components/ConnectionSignalBadge';
 import { ShieldAlert, Play, Lock, RotateCcw, Check, X, ArrowLeft } from 'lucide-react';
 
 type PenaltyPreset = '0' | '2' | '5' | '10' | 'custom' | null;
@@ -125,20 +126,25 @@ export const PenaltyVotingScreen: React.FC = () => {
             >
               <ArrowLeft className="w-6 h-6 stroke-[2.5]" />
             </button>
-            <span className="text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-purple-100 text-purple-800">
-              Fair-Play Setup
-            </span>
+            <div className="flex items-center gap-2">
+              <ConnectionSignalBadge />
+              <span className="text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-purple-100 text-purple-800">
+                Fair-Play Setup
+              </span>
+            </div>
           </div>
 
           <div className="text-center">
             <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-2.5">
               <ShieldAlert className="w-6 h-6" />
             </div>
-            <h1 className="text-xl font-black text-[#1E1B4B]">Penalty &amp; Cheat Multiplier Vote</h1>
+            <h1 className="text-xl font-black text-[#1E1B4B]">
+              {currentGame?.name || 'Penalty & Cheat Multiplier Vote'}
+            </h1>
             <p className="text-xs text-slate-500 font-medium mt-1">
               {isHost
-                ? 'Choose both rules and tap Propose to start the room vote.'
-                : 'Agree on fair-play penalties before the match starts.'}
+                ? 'Penalty & Multiplier Vote — choose both rules and tap Propose.'
+                : 'Penalty & Multiplier Vote — agree on fair-play rules before starting.'}
             </p>
           </div>
 

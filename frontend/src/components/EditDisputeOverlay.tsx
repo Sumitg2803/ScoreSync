@@ -14,7 +14,9 @@ export const EditDisputeOverlay: React.FC = () => {
   const [isBusy, setIsBusy] = useState(false);
 
   const dispute = currentGame?.pending_edit_dispute;
-  if (!dispute || isSpectator || !currentPlayerId || !currentGame) return null;
+  if (!dispute || !currentGame) return null;
+  if (!isSpectator && !currentPlayerId) return null;
+  if (isSpectator && dispute.status !== 'awaiting_room_vote') return null;
 
   const hostId = currentGame.hostId || currentGame.host_id || '';
   const hostPlayer = currentGame.players.find((p) => p.id === hostId);
@@ -131,8 +133,8 @@ export const EditDisputeOverlay: React.FC = () => {
         ? 'bg-rose-50 border-rose-500 text-rose-800'
         : 'bg-slate-50 border-slate-200 text-slate-700';
 
-    const myVote = votes[currentPlayerId];
-    const showLiveScoreboardOnly = isHostUser || isTargetPlayer;
+    const myVote = currentPlayerId ? votes[currentPlayerId] : undefined;
+    const showLiveScoreboardOnly = isHostUser || isTargetPlayer || isSpectator;
 
     return (
       <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
@@ -203,7 +205,9 @@ export const EditDisputeOverlay: React.FC = () => {
                 </button>
               ) : (
                 <p className="text-[11px] text-purple-700 font-bold">
-                  Waiting for Host to press Done...
+                  {isSpectator
+                    ? '👀 Watching live room vote — waiting for Host to press Done...'
+                    : 'Waiting for Host to press Done...'}
                 </p>
               )}
             </div>

@@ -14,6 +14,7 @@ export const PlayerRoundEvaluationPanel: React.FC<PlayerRoundEvaluationPanelProp
   const reviewPlayerScore = useGameStore((state) => state.reviewPlayerScore);
   const hostFillTimeoutScore = useGameStore((state) => state.hostFillTimeoutScore);
   const finalizePlayerRound = useGameStore((state) => state.finalizePlayerRound);
+  const cancelRoundEntry = useGameStore((state) => state.cancelRoundEntry);
   const nudgePlayer = useGameStore((state) => state.nudgePlayer);
 
   const [hostScoreInput, setHostScoreInput] = useState('');
@@ -86,17 +87,37 @@ export const PlayerRoundEvaluationPanel: React.FC<PlayerRoundEvaluationPanelProp
           </p>
         </div>
 
-        <div
-          className={`px-3 py-1 rounded-xl text-xs font-black flex items-center gap-1.5 tabular-nums ${
-            isTimedOut
-              ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-              : secondsLeft <= 15
-              ? `bg-rose-500/25 text-rose-300 border border-rose-500/50 ${secondsLeft <= 5 ? 'animate-pulse' : ''}`
-              : 'bg-purple-900/60 text-purple-200 border border-purple-700/50'
-          }`}
-        >
-          <Clock className="w-3.5 h-3.5" />
-          <span>{isTimedOut ? "Time's Up" : `${secondsLeft}s`}</span>
+        <div className="flex items-center gap-1.5">
+          <div
+            className={`px-3 py-1 rounded-xl text-xs font-black flex items-center gap-1.5 tabular-nums ${
+              isTimedOut
+                ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                : secondsLeft <= 15
+                ? `bg-rose-500/25 text-rose-300 border border-rose-500/50 ${secondsLeft <= 5 ? 'animate-pulse' : ''}`
+                : 'bg-purple-900/60 text-purple-200 border border-purple-700/50'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>{isTimedOut ? "Time's Up" : `${secondsLeft}s`}</span>
+          </div>
+
+          <button
+            type="button"
+            disabled={isFinalizing}
+            onClick={async () => {
+              setIsFinalizing(true);
+              try {
+                await cancelRoundEntry();
+              } finally {
+                setIsFinalizing(false);
+              }
+            }}
+            className="p-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-rose-300 transition cursor-pointer disabled:opacity-50"
+            title="Cancel Round Entry (opened by mistake)"
+            aria-label="Cancel Round Entry"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
 

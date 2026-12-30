@@ -11,6 +11,7 @@ import { CompleteGameModal } from '../components/CompleteGameModal';
 import { HostSettingsModal } from '../components/HostSettingsModal';
 import { ToastContainer } from '../components/ToastContainer';
 import { SoundToggleButton } from '../components/SoundToggleButton';
+import { ConnectionSignalBadge } from '../components/ConnectionSignalBadge';
 import { soundEffects } from '../utils/soundEffects';
 import { FloatingReactionsCanvas, EmojiReactionDock } from '../components/EmojiReactions';
 import { GameTimerBadge } from '../components/GameTimerBadge';
@@ -195,7 +196,8 @@ export const HostDashboardScreen: React.FC = () => {
                 </button>
               )}
 
-              {/* Sound FX Mute Toggle Button */}
+              {/* Sound FX Mute Toggle & Signal Badge */}
+              <ConnectionSignalBadge dark />
               <SoundToggleButton dark />
 
               {/* Host Settings Button (⚙️) */}

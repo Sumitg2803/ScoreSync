@@ -7,6 +7,7 @@ import { GameCodeModal } from '../components/GameCodeModal';
 import { ExitConfirmModal } from '../components/ExitConfirmModal';
 import { ToastContainer } from '../components/ToastContainer';
 import { SoundToggleButton } from '../components/SoundToggleButton';
+import { ConnectionSignalBadge } from '../components/ConnectionSignalBadge';
 import { soundEffects } from '../utils/soundEffects';
 import { FloatingReactionsCanvas, EmojiReactionDock } from '../components/EmojiReactions';
 import { GameTimerBadge } from '../components/GameTimerBadge';
@@ -105,6 +106,7 @@ export const LeaderboardScreen: React.FC = () => {
             )}
 
             <div className="flex items-center gap-1.5">
+              <ConnectionSignalBadge />
               <SoundToggleButton />
               {spectatorCount > 0 && (
                 <div
@@ -252,7 +254,8 @@ export const LeaderboardScreen: React.FC = () => {
                 </div>
               )}
 
-              {/* Sound FX Mute Toggle Button */}
+              {/* Network Signal & Sound FX Mute Toggle */}
+              <ConnectionSignalBadge />
               <SoundToggleButton />
 
               {/* Exit Game Button */}
@@ -268,8 +271,29 @@ export const LeaderboardScreen: React.FC = () => {
           </div>
 
           <div className="text-center mt-0 mb-3">
-            <h1 className="text-xl font-black text-[#1E1B4B]">Leaderboard</h1>
+            <h1 className="text-xl font-black text-[#1E1B4B] truncate">
+              {currentGame?.name || 'Leaderboard'}
+            </h1>
+            <p className="text-[11px] text-slate-500 font-semibold">
+              {isSpectator ? 'Live Audience View • Standings' : 'Live Standings'}
+            </p>
           </div>
+
+          {/* Playful Audience Banner when Round is Completed & Scores are Being Evaluated */}
+          {isSpectator && (currentGame?.active_round_entry || currentGame?.admission_locked) && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mb-4 p-3 rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 text-white shadow-md shadow-purple-500/25 text-center"
+            >
+              <p className="text-xs font-black tracking-wide">
+                ✨ Round {currentGame?.active_round_entry?.round_number || (rounds.length + 1)} Completed!
+              </p>
+              <p className="text-[11px] text-purple-100 font-semibold mt-0.5">
+                Scores are being evaluated right now — stay tuned! 🎯
+              </p>
+            </motion.div>
+          )}
 
           {/* Small Trophy Centered Graphic */}
           <div className="flex justify-center mb-4">

@@ -1030,6 +1030,32 @@ async def get_my_cheat_status(game_id: str, device_token: str = Query(...)):
     }
 
 
+@app.post("/api/games/{game_id}/rounds/cancel-entry")
+async def cancel_round_entry(game_id: str, x_host_token: Optional[str] = Header(None)):
+    """Allows Host to cancel an accidentally opened Round Complete entry immediately."""
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    if not game.active_round_entry:
+        return serialize_public_game(game)
+
+    cancelled_round = game.active_round_entry.get("round_number")
+    game.active_round_entry = None
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one(
+        {"id": game.id},
+        {"$set": {"active_round_entry": None, "last_activity_at": game.last_activity_at}}
+    )
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(
+        game.id,
+        "ROUND_ENTRY_CANCELLED",
+        game_res,
+        meta={"round_number": cancelled_round},
+    )
+    return game_res
+
+
 @app.post("/api/games/{game_id}/rounds/submit-score")
 async def submit_player_score(
     game_id: str,

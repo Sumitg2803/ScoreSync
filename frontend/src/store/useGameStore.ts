@@ -24,6 +24,17 @@ export interface MaintenanceInfo {
   scheduled_end?: string | null;
 }
 
+export interface QueuedCommand {
+  id: string;
+  endpoint: string;
+  method: string;
+  body?: string;
+  label: string;
+  createdAt: number;
+}
+
+export type NetworkStatus = 'strong' | 'weak' | 'offline';
+
 interface GameStore {
   currentGame: GameState | null;
   currentPlayerId: string | null;
@@ -32,6 +43,9 @@ interface GameStore {
   isSpectator: boolean;
   spectatorCount: number;
   isConnected: boolean;
+  networkStatus: NetworkStatus;
+  latencyMs: number | null;
+  pendingCommands: QueuedCommand[];
   socket: WebSocket | null;
   toasts: { id: string; type: 'player_joined' | 'player_left' | 'info'; message: string }[];
   hostRoulette: HostRouletteState | null;
@@ -54,6 +68,8 @@ interface GameStore {
   revokePenaltyProposal: () => Promise<void>;
   votePenalty: (agree: boolean) => Promise<void>;
   openRoundEntry: () => Promise<void>;
+  cancelRoundEntry: () => Promise<void>;
+  flushCommandQueue: () => Promise<void>;
   fetchMyCheatStatus: () => Promise<{ is_flagged: boolean; next_penalty: number; base_penalty: number; multiplier: number; scoring_rule: string } | null>;
   submitPlayerScore: (score: number) => Promise<void>;
   revokePlayerScore: () => Promise<void>;
@@ -93,6 +109,33 @@ interface GameStore {
 let wsHeartbeatTimer: ReturnType<typeof setInterval> | null = null;
 let wsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let wsVisibilityListenerAttached = false;
+let wsOnlineListenerAttached = false;
+let lastPingSentAt = 0;
+let isFlushingQueue = false;
+
+function isNetworkFailure(err: any): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
+  if (err instanceof TypeError) return true;
+  const msg = String(err?.message || '').toLowerCase();
+  return msg.includes('failed to fetch') || msg.includes('network') || msg.includes('load failed');
+}
+
+function loadPersistedQueue(): QueuedCommand[] {
+  try {
+    const raw = localStorage.getItem('scoresync_cmd_queue');
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePersistedQueue(queue: QueuedCommand[]) {
+  try {
+    localStorage.setItem('scoresync_cmd_queue', JSON.stringify(queue));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export const useGameStore = create<GameStore>()(
   persist(
@@ -104,6 +147,9 @@ export const useGameStore = create<GameStore>()(
       isSpectator: false,
       spectatorCount: 0,
       isConnected: false,
+      networkStatus: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'strong',
+      latencyMs: null,
+      pendingCommands: typeof window !== 'undefined' ? loadPersistedQueue() : [],
       socket: null,
       toasts: [],
       hostRoulette: null,
@@ -211,20 +257,83 @@ export const useGameStore = create<GameStore>()(
       },
 
       votePenalty: async (agree: boolean) => {
-        const { currentGame, currentPlayerId } = get();
+        const { currentGame, currentPlayerId, pendingCommands, addToast } = get();
         if (!currentGame) return;
         const deviceToken = getOrCreateDeviceToken();
-        const data = await apiRequest(`/api/games/${currentGame.id}/vote-penalty`, {
-          method: 'POST',
-          body: JSON.stringify({ agree, device_token: deviceToken, player_id: currentPlayerId }),
-        });
-        set({ currentGame: data });
+        const endpoint = `/api/games/${currentGame.id}/vote-penalty`;
+        const body = JSON.stringify({ agree, device_token: deviceToken, player_id: currentPlayerId });
+        try {
+          const data = await apiRequest(endpoint, { method: 'POST', body });
+          set({ currentGame: data });
+        } catch (err: any) {
+          if (isNetworkFailure(err)) {
+            const next = [...pendingCommands, { id: Math.random().toString(36).slice(2), endpoint, method: 'POST', body, label: 'Penalty Vote', createdAt: Date.now() }];
+            savePersistedQueue(next);
+            set({ pendingCommands: next, networkStatus: 'offline' });
+            addToast('info', '⏳ Weak connection — Penalty Vote queued, will send automatically!');
+            return;
+          }
+          throw err;
+        }
+      },
+
+      flushCommandQueue: async () => {
+        if (isFlushingQueue) return;
+        const { pendingCommands, addToast } = get();
+        if (!pendingCommands.length) return;
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+        isFlushingQueue = true;
+        try {
+          let queue = [...get().pendingCommands];
+          let sentCount = 0;
+          while (queue.length > 0) {
+            const cmd = queue[0];
+            try {
+              const data = await apiRequest(cmd.endpoint, {
+                method: cmd.method,
+                body: cmd.body,
+              });
+              if (data && data.id && data.players) {
+                set({ currentGame: data });
+              }
+              queue = queue.slice(1);
+              savePersistedQueue(queue);
+              set({ pendingCommands: queue });
+              sentCount += 1;
+            } catch (err: any) {
+              if (isNetworkFailure(err)) {
+                // Still offline/weak — pause and retry on next reconnect/pong
+                break;
+              }
+              // Server rejected stale command (e.g. round already closed) — drop safely
+              queue = queue.slice(1);
+              savePersistedQueue(queue);
+              set({ pendingCommands: queue });
+              addToast('info', `⚠️ Skipped queued "${cmd.label}": ${err?.message || 'expired'}`);
+            }
+          }
+          if (sentCount > 0) {
+            addToast('info', `✅ Sent ${sentCount} queued ${sentCount === 1 ? 'action' : 'actions'}!`);
+          }
+        } finally {
+          isFlushingQueue = false;
+        }
       },
 
       openRoundEntry: async () => {
         const { currentGame } = get();
         if (!currentGame) return;
         const data = await apiRequest(`/api/games/${currentGame.id}/rounds/open-entry`, {
+          method: 'POST',
+        });
+        set({ currentGame: data });
+      },
+
+      cancelRoundEntry: async () => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/cancel-entry`, {
           method: 'POST',
         });
         set({ currentGame: data });
@@ -238,35 +347,65 @@ export const useGameStore = create<GameStore>()(
       },
 
       submitPlayerScore: async (score: number) => {
-        const { currentGame, currentPlayerId } = get();
+        const { currentGame, currentPlayerId, pendingCommands, addToast } = get();
         if (!currentGame) return;
         const deviceToken = getOrCreateDeviceToken();
-        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/submit-score`, {
-          method: 'POST',
-          body: JSON.stringify({ score, device_token: deviceToken, player_id: currentPlayerId }),
-        });
-        set({ currentGame: data });
+        const endpoint = `/api/games/${currentGame.id}/rounds/submit-score`;
+        const body = JSON.stringify({ score, device_token: deviceToken, player_id: currentPlayerId });
+        try {
+          const data = await apiRequest(endpoint, { method: 'POST', body });
+          set({ currentGame: data });
+        } catch (err: any) {
+          if (isNetworkFailure(err)) {
+            const next = [...pendingCommands, { id: Math.random().toString(36).slice(2), endpoint, method: 'POST', body, label: `Submit Score (${score})`, createdAt: Date.now() }];
+            savePersistedQueue(next);
+            set({ pendingCommands: next, networkStatus: 'offline' });
+            addToast('info', `⏳ Weak connection — Score (${score}) queued, will send automatically!`);
+            return;
+          }
+          throw err;
+        }
       },
 
       revokePlayerScore: async () => {
-        const { currentGame, currentPlayerId } = get();
+        const { currentGame, currentPlayerId, pendingCommands, addToast } = get();
         if (!currentGame) return;
         const deviceToken = getOrCreateDeviceToken();
-        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/revoke-score`, {
-          method: 'POST',
-          body: JSON.stringify({ device_token: deviceToken, player_id: currentPlayerId }),
-        });
-        set({ currentGame: data });
+        const endpoint = `/api/games/${currentGame.id}/rounds/revoke-score`;
+        const body = JSON.stringify({ device_token: deviceToken, player_id: currentPlayerId });
+        try {
+          const data = await apiRequest(endpoint, { method: 'POST', body });
+          set({ currentGame: data });
+        } catch (err: any) {
+          if (isNetworkFailure(err)) {
+            const next = [...pendingCommands, { id: Math.random().toString(36).slice(2), endpoint, method: 'POST', body, label: 'Revoke Score', createdAt: Date.now() }];
+            savePersistedQueue(next);
+            set({ pendingCommands: next, networkStatus: 'offline' });
+            addToast('info', '⏳ Weak connection — Revoke Score queued, will send automatically!');
+            return;
+          }
+          throw err;
+        }
       },
 
       reviewPlayerScore: async (playerId: string, decision: 'approve' | 'decline') => {
-        const { currentGame } = get();
+        const { currentGame, pendingCommands, addToast } = get();
         if (!currentGame) return;
-        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/review-score`, {
-          method: 'POST',
-          body: JSON.stringify({ player_id: playerId, decision }),
-        });
-        set({ currentGame: data });
+        const endpoint = `/api/games/${currentGame.id}/rounds/review-score`;
+        const body = JSON.stringify({ player_id: playerId, decision });
+        try {
+          const data = await apiRequest(endpoint, { method: 'POST', body });
+          set({ currentGame: data });
+        } catch (err: any) {
+          if (isNetworkFailure(err)) {
+            const next = [...pendingCommands, { id: Math.random().toString(36).slice(2), endpoint, method: 'POST', body, label: `${decision} Score`, createdAt: Date.now() }];
+            savePersistedQueue(next);
+            set({ pendingCommands: next, networkStatus: 'offline' });
+            addToast('info', `⏳ Weak connection — ${decision} queued, will send automatically!`);
+            return;
+          }
+          throw err;
+        }
       },
 
       nudgePlayer: async (playerId: string) => {
@@ -491,23 +630,43 @@ export const useGameStore = create<GameStore>()(
       },
 
       addRound: async (scores: Record<string, number>, note?: string) => {
-        const { currentGame } = get();
+        const { currentGame, pendingCommands, addToast } = get();
         if (!currentGame) return;
-        const updated = await apiRequest(`/api/games/${currentGame.id}/rounds`, {
-          method: 'POST',
-          body: JSON.stringify({ scores, note }),
-        });
-        set({ currentGame: updated });
+        const endpoint = `/api/games/${currentGame.id}/rounds`;
+        const body = JSON.stringify({ scores, note });
+        try {
+          const updated = await apiRequest(endpoint, { method: 'POST', body });
+          set({ currentGame: updated });
+        } catch (err: any) {
+          if (isNetworkFailure(err)) {
+            const next = [...pendingCommands, { id: Math.random().toString(36).slice(2), endpoint, method: 'POST', body, label: 'Save Round', createdAt: Date.now() }];
+            savePersistedQueue(next);
+            set({ pendingCommands: next, networkStatus: 'offline' });
+            addToast('info', '⏳ Weak connection — Round scores queued, will send automatically!');
+            return;
+          }
+          throw err;
+        }
       },
 
       editRound: async (roundNumber: number, scores: Record<string, number>, note?: string) => {
-        const { currentGame } = get();
+        const { currentGame, pendingCommands, addToast } = get();
         if (!currentGame) return;
-        const updated = await apiRequest(`/api/games/${currentGame.id}/rounds/${roundNumber}`, {
-          method: 'PUT',
-          body: JSON.stringify({ scores, note }),
-        });
-        set({ currentGame: updated });
+        const endpoint = `/api/games/${currentGame.id}/rounds/${roundNumber}`;
+        const body = JSON.stringify({ scores, note });
+        try {
+          const updated = await apiRequest(endpoint, { method: 'PUT', body });
+          set({ currentGame: updated });
+        } catch (err: any) {
+          if (isNetworkFailure(err)) {
+            const next = [...pendingCommands, { id: Math.random().toString(36).slice(2), endpoint, method: 'PUT', body, label: `Edit Round ${roundNumber}`, createdAt: Date.now() }];
+            savePersistedQueue(next);
+            set({ pendingCommands: next, networkStatus: 'offline' });
+            addToast('info', `⏳ Weak connection — Round ${roundNumber} edit queued, will send automatically!`);
+            return;
+          }
+          throw err;
+        }
       },
 
       completeGame: async () => {
@@ -607,18 +766,44 @@ export const useGameStore = create<GameStore>()(
         const wsUrl = `${WS_BASE}/ws/${gameId}${qs ? `?${qs}` : ''}`;
         const ws = new WebSocket(wsUrl);
 
+        if (!wsOnlineListenerAttached && typeof window !== 'undefined') {
+          wsOnlineListenerAttached = true;
+          window.addEventListener('online', () => {
+            set({ networkStatus: 'weak' });
+            get().flushCommandQueue();
+          });
+          window.addEventListener('offline', () => {
+            set({ networkStatus: 'offline', latencyMs: null });
+          });
+        }
+
         ws.onopen = () => {
-          set({ isConnected: true });
-          // Heartbeat ping every 25 seconds to keep Render connection alive indefinitely
+          set({ isConnected: true, networkStatus: 'strong' });
+          get().flushCommandQueue();
           if (wsHeartbeatTimer) clearInterval(wsHeartbeatTimer);
-          wsHeartbeatTimer = setInterval(() => {
+          const sendPing = () => {
             if (ws.readyState === WebSocket.OPEN) {
+              lastPingSentAt = Date.now();
               ws.send('ping');
             }
-          }, 25000);
+          };
+          sendPing();
+          wsHeartbeatTimer = setInterval(sendPing, 6000);
         };
 
         ws.onmessage = (event) => {
+          if (event.data === 'pong') {
+            if (lastPingSentAt > 0) {
+              const rtt = Math.max(1, Date.now() - lastPingSentAt);
+              const status: NetworkStatus =
+                rtt < 350 ? 'strong' : rtt <= 1200 ? 'weak' : 'offline';
+              set({ latencyMs: rtt, networkStatus: status });
+              if (status !== 'offline') {
+                get().flushCommandQueue();
+              }
+            }
+            return;
+          }
           try {
             const data = JSON.parse(event.data);
             if (data.event === 'GAME_TERMINATED') {
@@ -692,6 +877,10 @@ export const useGameStore = create<GameStore>()(
               if (!isSpectator && data.meta.target_player_id === currentPlayerId) {
                 soundEffects.playPenaltyHit();
               }
+            }
+
+            if (data.event === 'ROUND_ENTRY_CANCELLED' && data.meta) {
+              get().addToast('info', `↩️ Host cancelled Round ${data.meta.round_number || ''} score entry`);
             }
 
             if (data.event === 'HOST_CHALLENGE_RESOLVED' && data.meta) {
