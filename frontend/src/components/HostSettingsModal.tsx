@@ -22,10 +22,12 @@ export const HostSettingsModal: React.FC<HostSettingsModalProps> = ({
 }) => {
   const currentGame = useGameStore((state) => state.currentGame);
   const togglePauseGame = useGameStore((state) => state.togglePauseGame);
+  const updateRoomTheme = useGameStore((state) => state.updateRoomTheme);
 
   const [playersState, setPlayersState] = useState(allowPlayers);
   const [viewersState, setViewersState] = useState(allowViewers);
   const [isSaving, setIsSaving] = useState(false);
+  const [isSavingTheme, setIsSavingTheme] = useState(false);
   const [isTogglingPause, setIsTogglingPause] = useState(false);
   const [roundElapsed, setRoundElapsed] = useState(0);
   const [muted, setMuted] = useState(soundEffects.isMuted());
@@ -92,6 +94,17 @@ export const HostSettingsModal: React.FC<HostSettingsModalProps> = ({
   const penaltyPts = currentGame?.penalty_config?.proposed_penalty ?? 0;
   const mult = currentGame?.penalty_config?.proposed_multiplier ?? 1;
   const currentRoundNumber = (currentGame?.rounds?.length || 0) + 1;
+  const currentRoomTheme = currentGame?.room_theme || 'none';
+
+  const handleSelectRoomTheme = async (target: 'birthday' | 'party') => {
+    const nextTheme = currentRoomTheme === target ? 'none' : target;
+    setIsSavingTheme(true);
+    try {
+      await updateRoomTheme(nextTheme);
+    } finally {
+      setIsSavingTheme(false);
+    }
+  };
 
   const handleToggleSound = () => {
     const next = soundEffects.toggleMute();
@@ -249,6 +262,49 @@ export const HostSettingsModal: React.FC<HostSettingsModalProps> = ({
                 />
               </button>
             </div>
+          </div>
+
+          {/* Room-Only Theme Override: Birthday & Party Mode */}
+          <div className="mb-4 p-3.5 rounded-2xl bg-gradient-to-br from-pink-50 via-purple-50 to-sky-50 border border-pink-200/80 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="font-extrabold text-xs text-[#1E1B4B]">Room Celebration Theme</span>
+              {currentRoomTheme !== 'none' && (
+                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-pink-500/15 text-pink-700">
+                  {currentRoomTheme === 'birthday' ? '🎂 Birthday ON' : '🥳 Party ON'}
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={isSavingTheme}
+                onClick={() => handleSelectRoomTheme('birthday')}
+                className={`py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 border transition cursor-pointer ${
+                  currentRoomTheme === 'birthday'
+                    ? 'bg-gradient-to-r from-pink-500 to-amber-500 text-white border-pink-400 shadow-md'
+                    : 'bg-white text-[#1E1B4B] border-slate-200 hover:bg-pink-50'
+                }`}
+              >
+                <span>🎂</span>
+                <span>Birthday</span>
+              </button>
+              <button
+                type="button"
+                disabled={isSavingTheme}
+                onClick={() => handleSelectRoomTheme('party')}
+                className={`py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 border transition cursor-pointer ${
+                  currentRoomTheme === 'party'
+                    ? 'bg-gradient-to-r from-fuchsia-600 to-cyan-500 text-white border-fuchsia-400 shadow-md'
+                    : 'bg-white text-[#1E1B4B] border-slate-200 hover:bg-purple-50'
+                }`}
+              >
+                <span>🥳</span>
+                <span>Party Mode</span>
+              </button>
+            </div>
+            <p className="text-[10px] text-slate-500 font-medium leading-tight">
+              Applies only to this room (overrides any global festive theme until the room closes).
+            </p>
           </div>
 
           {/* Match Info & Controls (Round Timer, Penalty Rules, Pause/Resume) */}

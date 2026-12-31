@@ -10,6 +10,7 @@ import { InstallPwaModal, usePwaInstall } from '../components/InstallPwaModal';
 import { computeEffectiveMaintenance } from '../components/MaintenanceOverlay';
 import { AnnouncementsModal, type PublicAnnouncement } from '../components/AnnouncementsModal';
 import { apiRequest } from '../services/api';
+import { getFestiveThemeConfig } from '../utils/festiveThemes';
 import pkg from '../../package.json';
 
 export const WelcomeScreen: React.FC = () => {
@@ -20,6 +21,8 @@ export const WelcomeScreen: React.FC = () => {
   const isSpectator = useGameStore((state) => state.isSpectator);
   const connectWebSocket = useGameStore((state) => state.connectWebSocket);
   const maintenance = useGameStore((state) => state.maintenance);
+  const festiveTheme = useGameStore((state) => state.festiveTheme);
+  const activeFestive = getFestiveThemeConfig(festiveTheme?.theme_id);
   const [nowMs, setNowMs] = useState<number>(Date.now());
 
   useEffect(() => {
@@ -185,6 +188,25 @@ export const WelcomeScreen: React.FC = () => {
           </button>
         </div>
 
+        {/* Bold Festive Hero Banner on Home Page when active */}
+        {activeFestive.id !== 'none' && (
+          <motion.div
+            initial={{ opacity: 0, y: -10, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            className={`mt-3 mb-2 px-4 py-3 rounded-2xl bg-gradient-to-r ${activeFestive.bannerGradient} ${activeFestive.bannerText} shadow-xl flex items-center gap-3 border border-white/30`}
+          >
+            <span className="text-2xl shrink-0 animate-bounce">{activeFestive.emoji}</span>
+            <div className="min-w-0 flex-1 text-left">
+              <div className="text-xs font-black uppercase tracking-wider">
+                {activeFestive.name}
+              </div>
+              <div className="text-[11px] font-bold leading-snug opacity-95">
+                {festiveTheme?.custom_message || activeFestive.defaultGreeting}
+              </div>
+            </div>
+          </motion.div>
+        )}
+
         {/* Center Hero Section with Official Logo */}
         <div className="flex-1 flex flex-col items-center justify-center my-auto text-center">
           <motion.div
@@ -206,7 +228,9 @@ export const WelcomeScreen: React.FC = () => {
             initial={{ y: 15, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ delay: 0.15, duration: 0.4 }}
-            className="text-4xl font-extrabold tracking-tight text-[#1E1B4B] mb-2"
+            className={`text-4xl font-extrabold tracking-tight mb-2 ${
+              activeFestive.isDarkTheme ? 'text-white drop-shadow' : 'text-[#1E1B4B]'
+            }`}
           >
             ScoreSync
           </motion.h1>
@@ -215,7 +239,9 @@ export const WelcomeScreen: React.FC = () => {
             initial={{ y: 15, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ delay: 0.25, duration: 0.4 }}
-            className="text-sm font-semibold tracking-wider text-purple-900/70 uppercase"
+            className={`text-sm font-semibold tracking-wider uppercase ${
+              activeFestive.isDarkTheme ? 'text-amber-200/90' : 'text-purple-900/70'
+            }`}
           >
             Play • Score • Enjoy
           </motion.p>

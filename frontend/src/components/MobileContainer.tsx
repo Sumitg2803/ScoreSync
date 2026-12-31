@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import { Mail, MessageSquare, Bug, Sparkles } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { FeedbackModal } from './FeedbackModal';
+import { FestiveBackdrop } from './FestiveBackdrop';
 import { useGameStore } from '../store/useGameStore';
 import { computeEffectiveMaintenance } from './MaintenanceOverlay';
+import { getFestiveThemeConfig } from '../utils/festiveThemes';
 
 interface MobileContainerProps {
   children: React.ReactNode;
@@ -18,8 +21,26 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'feedback' | 'report'>('feedback');
   const maintenance = useGameStore((state) => state.maintenance);
+  const currentGame = useGameStore((state) => state.currentGame);
+  const festiveTheme = useGameStore((state) => state.festiveTheme);
   const { disableFeedback, masterShutdown } = computeEffectiveMaintenance(maintenance);
   const isFeedbackLocked = disableFeedback || masterShutdown;
+
+  const roomTheme = currentGame?.room_theme;
+  const activeThemeId =
+    roomTheme && roomTheme !== 'none'
+      ? roomTheme
+      : festiveTheme?.theme_id || 'none';
+  const theme = getFestiveThemeConfig(activeThemeId);
+
+  const transitionInitial =
+    theme.transitionType === 'burst' || theme.transitionType === 'pop'
+      ? { opacity: 0, scale: 0.96 }
+      : theme.transitionType === 'glide'
+      ? { opacity: 0, y: 14 }
+      : theme.transitionType === 'wave'
+      ? { opacity: 0, x: 14 }
+      : { opacity: 0 };
 
   const openModal = (mode: 'feedback' | 'report') => {
     if (isFeedbackLocked) return;
@@ -28,16 +49,17 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
   };
 
   return (
-    <div className="min-h-[100dvh] w-full flex justify-center items-stretch sm:items-center p-0 sm:py-6 bg-[#EBE4F7]/80">
+    <div className={`min-h-[100dvh] w-full flex justify-center items-stretch sm:items-center p-0 sm:py-6 transition-colors duration-500 ${theme.outerBg}`}>
       <div
-        className={`w-full sm:max-w-[420px] min-h-[100dvh] sm:min-h-[840px] sm:max-h-[880px] sm:rounded-[36px] overflow-hidden flex flex-col relative sm:shadow-2xl transition-all ${
-          dark
-            ? 'bg-[#0E0620] text-white'
-            : 'bg-gradient-to-b from-[#FAF7FF] via-[#F4EEFD] to-[#ECE2FA] text-[#1E1B4B]'
+        className={`w-full sm:max-w-[420px] min-h-[100dvh] sm:min-h-[840px] sm:max-h-[880px] sm:rounded-[36px] overflow-hidden flex flex-col relative sm:shadow-2xl transition-all duration-500 ${
+          dark ? theme.containerDarkBg : theme.containerLightBg
         } ${className}`}
       >
-        {/* Subtle decorative background wave blur matching logo ultraviolet aura */}
-        {!dark && (
+        {/* Heavy Festive Canvas & Ribbon Effects */}
+        <FestiveBackdrop theme={theme} />
+
+        {/* Subtle decorative background wave blur when in Default mode */}
+        {!dark && theme.id === 'none' && (
           <>
             <div className="absolute top-0 right-0 w-64 h-64 bg-purple-300/25 rounded-full blur-3xl pointer-events-none" />
             <div className="absolute bottom-0 left-0 w-72 h-72 bg-violet-300/30 rounded-full blur-3xl pointer-events-none" />
@@ -47,9 +69,15 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
         {/* Scrollable Content + Below-the-Fold Dark Footer */}
         <div className="relative z-10 flex-1 flex flex-col overflow-y-auto overflow-x-hidden">
           {/* Main screen fills 100% of initial viewport so footer is hidden until user scrolls down */}
-          <div className="min-h-[100dvh] sm:min-h-[840px] flex flex-col shrink-0">
+          <motion.div
+            key={theme.id}
+            initial={transitionInitial}
+            animate={{ opacity: 1, scale: 1, x: 0, y: 0 }}
+            transition={{ duration: 0.35, ease: 'easeOut' }}
+            className="min-h-[100dvh] sm:min-h-[840px] flex flex-col shrink-0"
+          >
             {children}
-          </div>
+          </motion.div>
 
           {/* Dark Footer (visible when scrolling down) */}
           <footer className="relative z-20 bg-[#0B0518] text-slate-200 px-6 py-8 border-t border-purple-900/60 overflow-hidden shrink-0">

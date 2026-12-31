@@ -13,6 +13,7 @@ import { ResultsScreen } from './screens/ResultsScreen';
 import { HostRouletteOverlay } from './components/HostRouletteOverlay';
 import { MaintenanceOverlay } from './components/MaintenanceOverlay';
 import { API_BASE } from './services/api';
+import { useGameStore } from './store/useGameStore';
 
 function useWebsiteVisitTracker() {
   useEffect(() => {
@@ -93,6 +94,19 @@ function useWebsiteVisitTracker() {
 
 export function App() {
   useWebsiteVisitTracker();
+  const fetchFestiveTheme = useGameStore((state) => state.fetchFestiveTheme);
+
+  useEffect(() => {
+    fetchFestiveTheme();
+    const onFocus = () => fetchFestiveTheme();
+    window.addEventListener('focus', onFocus);
+    const interval = setInterval(fetchFestiveTheme, 60000);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      clearInterval(interval);
+    };
+  }, [fetchFestiveTheme]);
+
   return (
     <BrowserRouter>
       <MaintenanceOverlay />

@@ -48,6 +48,7 @@ class GameModel(BaseModel):
     round_time_limit: int = 60  # seconds for player score entry
     penalty_voting_open: bool = False
     is_test: bool = False
+    room_theme: Literal["none", "birthday", "party"] = "none"
     status: GameStatus = "waiting"
     created_at: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
     started_at: Optional[str] = None  # UTC ISO timestamp when game actually started
@@ -81,6 +82,13 @@ class CreateGameRequest(BaseModel):
 class UpdateAccessSettingsRequest(BaseModel):
     allow_players: bool
     allow_viewers: bool
+
+class UpdateRoomThemeRequest(BaseModel):
+    room_theme: Literal["none", "birthday", "party"]
+
+class FestiveThemeRequest(BaseModel):
+    theme_id: str
+    custom_message: Optional[str] = None
 
 class UpdateRoundTimerRequest(BaseModel):
     round_time_limit: int

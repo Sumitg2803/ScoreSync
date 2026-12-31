@@ -24,6 +24,12 @@ export interface MaintenanceInfo {
   scheduled_end?: string | null;
 }
 
+export interface FestiveThemeInfo {
+  theme_id: string;
+  custom_message?: string | null;
+  updated_at?: string | null;
+}
+
 export interface QueuedCommand {
   id: string;
   endpoint: string;
@@ -52,6 +58,7 @@ interface GameStore {
   latestReaction: { id: string; emoji: string; timestamp: number } | null;
   roundCelebration: { roundNumber: number; timestamp: number } | null;
   maintenance: MaintenanceInfo | null;
+  festiveTheme: FestiveThemeInfo;
 
   // Actions
   setMaintenance: (maintenance: MaintenanceInfo | null) => void;
@@ -96,6 +103,8 @@ interface GameStore {
   leaveGame: () => Promise<void>;
   leaveSpectator: () => Promise<void>;
   updateAccessSettings: (allowPlayers: boolean, allowViewers: boolean) => Promise<void>;
+  updateRoomTheme: (roomTheme: 'none' | 'birthday' | 'party') => Promise<void>;
+  fetchFestiveTheme: () => Promise<void>;
   setAdmissionLock: (lock: boolean) => Promise<void>;
   startGame: () => Promise<void>;
   togglePauseGame: () => Promise<void>;
@@ -163,6 +172,7 @@ export const useGameStore = create<GameStore>()(
       latestReaction: null,
       roundCelebration: null,
       maintenance: null,
+      festiveTheme: { theme_id: 'none', custom_message: null, updated_at: null },
 
       setMaintenance: (maintenance) => set({ maintenance }),
       dismissRoundCelebration: () => set({ roundCelebration: null }),
@@ -673,6 +683,27 @@ export const useGameStore = create<GameStore>()(
         set({ currentGame: updated });
       },
 
+      updateRoomTheme: async (roomTheme: 'none' | 'birthday' | 'party') => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const updated = await apiRequest(`/api/games/${currentGame.id}/room-theme`, {
+          method: 'POST',
+          body: JSON.stringify({ room_theme: roomTheme }),
+        });
+        set({ currentGame: updated });
+      },
+
+      fetchFestiveTheme: async () => {
+        try {
+          const data = await apiRequest('/api/festive-theme');
+          if (data && typeof data.theme_id === 'string') {
+            set({ festiveTheme: data });
+          }
+        } catch {
+          // non-fatal
+        }
+      },
+
       setAdmissionLock: async (lock: boolean) => {
         const { currentGame } = get();
         if (!currentGame) return;
@@ -889,6 +920,11 @@ export const useGameStore = create<GameStore>()(
             if (data.event === 'SYNC_STATE' && data.game) {
               const count = data.game.spectator_count ?? (data.game.spectators?.length ?? get().spectatorCount);
               set({ currentGame: data.game, spectatorCount: count });
+              return;
+            }
+
+            if (data.event === 'FESTIVE_THEME_UPDATED' && data.meta) {
+              set({ festiveTheme: data.meta });
               return;
             }
 

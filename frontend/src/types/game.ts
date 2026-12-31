@@ -98,6 +98,7 @@ export interface GameState {
   score_entry_mode?: ScoreEntryMode;
   round_time_limit?: number;
   penalty_voting_open?: boolean;
+  room_theme?: 'none' | 'birthday' | 'party';
   status: GameStatus;
   createdAt: string;
   started_at?: string | null;

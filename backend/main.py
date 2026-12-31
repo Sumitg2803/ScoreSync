@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse
 from .models import (
     GameModel, PlayerModel, RoundModel, AuditEditModel, PenaltyConfigModel,
     CreateGameRequest, JoinGameRequest, AddRoundRequest, EditRoundRequest,
-    JoinSpectatorRequest, UpdateAccessSettingsRequest,
+    JoinSpectatorRequest, UpdateAccessSettingsRequest, UpdateRoomThemeRequest, FestiveThemeRequest,
     UpdateRoundTimerRequest, ProposePenaltyRequest, VotePenaltyRequest,
     SubmitPlayerScoreRequest, RevokePlayerScoreRequest, ReviewPlayerScoreRequest,
     HostFillTimeoutRequest, EditDisputeRespondRequest, EditDisputeVoteRequest, AudienceTiebreakVoteRequest, NudgePlayerRequest,
@@ -634,6 +634,36 @@ async def update_access_settings(game_id: str, req: UpdateAccessSettingsRequest,
             "allow_players": game.allow_players,
             "allow_viewers": game.allow_viewers
         }
+    )
+    return game_res
+
+@app.post("/api/games/{game_id}/room-theme")
+async def update_room_theme(game_id: str, req: UpdateRoomThemeRequest, x_host_token: Optional[str] = Header(None)):
+    """Host sets or clears a room-only theme (birthday / party / none) that overrides any global festive theme inside this room."""
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    game.room_theme = req.room_theme
+    game.last_activity_at = datetime.utcnow().isoformat()
+
+    await db.games.update_one(
+        {"id": game.id},
+        {"$set": {
+            "room_theme": game.room_theme,
+            "last_activity_at": game.last_activity_at
+        }}
+    )
+
+    game_res = game.dict()
+    del game_res["host_token"]
+    game_res["leaderboard"] = calculate_leaderboard(game)
+    game_res["spectator_count"] = len(game.spectators)
+
+    await manager.broadcast_game_update(
+        game.id,
+        "ROOM_THEME_UPDATED",
+        game_res,
+        meta={"room_theme": game.room_theme}
     )
     return game_res
 
@@ -2861,6 +2891,62 @@ async def leave_site_visit(req: SiteVisitRequest):
 async def get_testing_mode():
     db = get_database()
     return {"enabled": await _is_testing_mode(db)}
+
+
+@app.get("/api/festive-theme")
+async def get_public_festive_theme():
+    """Returns currently active global festive theme for ScoreSync clients."""
+    db = get_database()
+    doc = await db.system_config.find_one({"id": "festive_theme"}, {"_id": 0})
+    if not doc:
+        return {"theme_id": "none", "custom_message": None, "updated_at": None}
+    return {
+        "theme_id": doc.get("theme_id", "none"),
+        "custom_message": doc.get("custom_message"),
+        "updated_at": doc.get("updated_at"),
+    }
+
+
+@app.get("/api/admin/festive-theme", dependencies=[Depends(verify_admin)])
+async def get_admin_festive_theme():
+    return await get_public_festive_theme()
+
+
+@app.post("/api/admin/festive-theme", dependencies=[Depends(verify_admin)])
+async def set_admin_festive_theme(req: FestiveThemeRequest, request: Request):
+    db = get_database()
+    now_iso = datetime.utcnow().isoformat()
+    payload = {
+        "id": "festive_theme",
+        "theme_id": (req.theme_id or "none").strip().lower(),
+        "custom_message": req.custom_message.strip() if req.custom_message and req.custom_message.strip() else None,
+        "updated_at": now_iso,
+    }
+    await db.system_config.update_one(
+        {"id": "festive_theme"},
+        {"$set": payload},
+        upsert=True,
+    )
+
+    client_ip = request.client.host if request.client else "unknown"
+    await db.admin_audit_logs.insert_one({
+        "id": secrets.token_hex(6),
+        "action": "festive_theme_updated",
+        "details": {"theme_id": payload["theme_id"], "custom_message": payload["custom_message"]},
+        "ip_address": client_ip,
+        "timestamp": now_iso,
+    })
+
+    await manager.broadcast_global_alert("FESTIVE_THEME_UPDATED", {
+        "theme_id": payload["theme_id"],
+        "custom_message": payload["custom_message"],
+        "updated_at": now_iso,
+    })
+    return {
+        "theme_id": payload["theme_id"],
+        "custom_message": payload["custom_message"],
+        "updated_at": now_iso,
+    }
 
 @app.post("/api/admin/testing-mode", dependencies=[Depends(verify_admin)])
 async def set_testing_mode(req: TestingModeRequest, request: Request):
