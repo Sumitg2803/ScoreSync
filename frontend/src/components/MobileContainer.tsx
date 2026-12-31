@@ -3,6 +3,7 @@ import { Mail, MessageSquare, Bug, Sparkles } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { FeedbackModal } from './FeedbackModal';
 import { FestiveSceneRenderer } from './festive/FestiveSceneRenderer';
+import { FestiveCelebrationLayer } from './festive/FestiveCelebrationLayer';
 import { useGameStore } from '../store/useGameStore';
 import { computeEffectiveMaintenance } from './MaintenanceOverlay';
 import { getFestiveThemeConfig } from '../utils/festiveThemes';
@@ -52,12 +53,16 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
     <div className={`min-h-[100dvh] w-full flex justify-center items-stretch sm:items-center p-0 sm:py-6 transition-colors duration-500 ${theme.outerBg}`}>
       <div
         data-festive-dark={theme.isDarkTheme && !dark ? 'true' : undefined}
+        data-festive-theme={theme.id}
         className={`w-full sm:max-w-[420px] min-h-[100dvh] sm:min-h-[840px] sm:max-h-[880px] sm:rounded-[36px] overflow-hidden flex flex-col relative sm:shadow-2xl transition-all duration-500 ${
           dark ? theme.containerDarkBg : theme.containerLightBg
         } ${className}`}
       >
         {/* Bespoke Festival Scene Artwork & Animation */}
         <FestiveSceneRenderer themeId={theme.id} />
+
+        {/* Coordinated Event-Driven Celebration Burst Layer (Zero Extra Network Calls) */}
+        <FestiveCelebrationLayer themeId={theme.id} />
 
         {/* Subtle decorative background wave blur when in Default mode */}
         {!dark && theme.id === 'none' && (

@@ -9,6 +9,7 @@ import { UserGuideModal } from '../components/UserGuideModal';
 import { InstallPwaModal, usePwaInstall } from '../components/InstallPwaModal';
 import { computeEffectiveMaintenance } from '../components/MaintenanceOverlay';
 import { AnnouncementsModal, type PublicAnnouncement } from '../components/AnnouncementsModal';
+import { FestiveLogoAccent } from '../components/festive/FestiveLogoAccent';
 import { apiRequest } from '../services/api';
 import { getFestiveThemeConfig } from '../utils/festiveThemes';
 import pkg from '../../package.json';
@@ -196,8 +197,9 @@ export const WelcomeScreen: React.FC = () => {
             transition={{ duration: 0.5, ease: 'easeOut' }}
             className="mb-5 relative"
           >
-            {/* Ambient ultraviolet glow behind logo */}
+            {/* Ambient ultraviolet glow + festival-specific accent behind/on logo */}
             <div className="absolute inset-0 bg-[#7016E6]/25 rounded-full blur-2xl transform scale-125 pointer-events-none" />
+            <FestiveLogoAccent themeId={activeFestive.id} />
             <img
               src="/logo.png"
               alt="ScoreSync Logo"
