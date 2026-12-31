@@ -50,11 +50,18 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
   };
 
   return (
-    <div className={`min-h-[100dvh] w-full flex justify-center items-stretch sm:items-center p-0 sm:py-6 transition-colors duration-500 ${theme.outerBg}`}>
+    <div className={`min-h-[100dvh] w-full flex justify-center items-stretch sm:items-center p-0 sm:py-6 relative overflow-hidden transition-colors duration-500 ${theme.outerBg}`}>
+      {/* Desktop Outer-Stage Ambient Festival Backdrop (makes wide screens feel alive too) */}
+      {theme.id !== 'none' && (
+        <div className="hidden sm:block fixed inset-0 pointer-events-none opacity-45 z-0 overflow-hidden">
+          <FestiveSceneRenderer themeId={theme.id} />
+        </div>
+      )}
+
       <div
         data-festive-dark={theme.isDarkTheme && !dark ? 'true' : undefined}
         data-festive-theme={theme.id}
-        className={`w-full sm:max-w-[420px] min-h-[100dvh] sm:min-h-[840px] sm:max-h-[880px] sm:rounded-[36px] overflow-hidden flex flex-col relative sm:shadow-2xl transition-all duration-500 ${
+        className={`w-full sm:max-w-[420px] min-h-[100dvh] sm:min-h-[840px] sm:max-h-[880px] sm:rounded-[36px] overflow-hidden flex flex-col relative z-10 sm:shadow-2xl transition-all duration-500 ${
           dark ? theme.containerDarkBg : theme.containerLightBg
         } ${className}`}
       >

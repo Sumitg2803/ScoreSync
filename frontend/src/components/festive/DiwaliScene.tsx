@@ -109,33 +109,28 @@ export const DiwaliScene: React.FC = () => {
   }, [shouldAnimate, quality]);
 
   const bulbs = [8, 20, 32, 44, 56, 68, 80, 92];
-  const diyas = [14, 38, 62, 86];
+  const sideDiyas = [
+    { cls: 'top-[46%] left-2', i: 0 },
+    { cls: 'top-[46%] right-2', i: 1 },
+  ];
 
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
-      <svg className="absolute w-0 h-0">
+      {/* Canvas Distant Fireworks & Rising Embers */}
+      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full opacity-90" />
+
+      {/* Warm Diya-Lit Mid Horizon Glow */}
+      <div className="absolute top-[42%] left-0 right-0 h-44 bg-gradient-to-t from-amber-500/20 via-orange-500/8 to-transparent" />
+
+      {/* Draped Golden Fairy-Light Jhalar Strings */}
+      <svg className="absolute top-0 left-0 w-full h-20 opacity-95" viewBox="0 0 420 80" preserveAspectRatio="none">
         <defs>
-          <linearGradient id="diyaClay" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#D97706" />
-            <stop offset="55%" stopColor="#92400E" />
-            <stop offset="100%" stopColor="#451A03" />
-          </linearGradient>
-          <radialGradient id="diyaHalo" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#FDE047" stopOpacity="0.65" />
+          <radialGradient id="dwBulbGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#FDE047" stopOpacity="0.7" />
             <stop offset="55%" stopColor="#F97316" stopOpacity="0.25" />
             <stop offset="100%" stopColor="#F97316" stopOpacity="0" />
           </radialGradient>
         </defs>
-      </svg>
-
-      {/* Canvas Distant Fireworks & Rising Embers */}
-      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full opacity-90" />
-
-      {/* Warm Diya-Lit Horizon Glow */}
-      <div className="absolute bottom-0 left-0 right-0 h-36 bg-gradient-to-t from-amber-500/28 via-orange-500/12 to-transparent" />
-
-      {/* Draped Golden Fairy-Light Jhalar Strings */}
-      <svg className="absolute top-0 left-0 w-full h-20 opacity-95" viewBox="0 0 420 80" preserveAspectRatio="none">
         <path d="M0 6 Q105 46, 210 10 Q315 46, 420 6" stroke="#FBBF24" strokeWidth="1.5" fill="none" opacity="0.75" />
         {bulbs.map((pct, i) => {
           const x = (pct / 100) * 420;
@@ -144,14 +139,8 @@ export const DiwaliScene: React.FC = () => {
           return (
             <g key={i} transform={`translate(${x}, ${y})`}>
               <line x1="0" y1="-2" x2="0" y2="10" stroke="#FDE68A" strokeWidth="1" />
-              <circle cx="0" cy="13" r="8" fill="url(#diyaHalo)" />
-              <circle
-                cx="0"
-                cy="13"
-                r="4"
-                fill={colors[i % colors.length]}
-                style={{ animation: `festFlicker ${1.4 + (i % 3) * 0.35}s ease-in-out ${i * 0.22}s infinite` }}
-              />
+              <circle cx="0" cy="13" r="8" fill="url(#dwBulbGlow)" />
+              <circle cx="0" cy="13" r="4" fill={colors[i % colors.length]} style={{ animation: `festFlicker ${1.4 + (i % 3) * 0.35}s ease-in-out ${i * 0.22}s infinite` }} />
             </g>
           );
         })}
@@ -159,11 +148,7 @@ export const DiwaliScene: React.FC = () => {
 
       {/* Twin Swaying Faceted Akash Kandil Star Lanterns */}
       {[12, 88].map((left, i) => (
-        <div
-          key={i}
-          className="absolute top-0 -translate-x-1/2 origin-top opacity-90"
-          style={{ left: `${left}%`, animation: `festSwayGentle ${3.6 + i * 0.6}s ease-in-out infinite` }}
-        >
+        <div key={i} className="absolute top-0 -translate-x-1/2 origin-top opacity-90" style={{ left: `${left}%`, animation: `festSwayGentle ${3.6 + i * 0.6}s ease-in-out infinite` }}>
           <div className="w-[1.5px] h-12 bg-amber-300 mx-auto" />
           <svg width="42" height="72" viewBox="0 0 44 76">
             <polygon points="22,4 38,20 22,36 6,20" fill={i === 0 ? '#E11D48' : '#F59E0B'} stroke="#FEF08A" strokeWidth="1.5" />
@@ -176,43 +161,40 @@ export const DiwaliScene: React.FC = () => {
         </div>
       ))}
 
-      {/* Intricate Rotating Rangoli Mandala Watermark */}
-      <svg
-        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-68 h-68 opacity-[0.16]"
-        style={{ animation: 'festSpinSlow 52s linear infinite' }}
-        viewBox="0 0 220 220"
-        fill="none"
-      >
+      {/* Intricate Rotating Rangoli Mandala Watermark (Open Center) */}
+      <svg className="absolute top-[36%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-68 h-68 opacity-[0.18]" style={{ animation: 'festSpinSlow 52s linear infinite' }} viewBox="0 0 220 220" fill="none">
         {Array.from({ length: 16 }, (_, i) => i * 22.5).map((deg) => (
-          <path
-            key={deg}
-            d="M110 110 Q94 58, 110 16 Q126 58, 110 110 Z"
-            stroke="#FBBF24"
-            strokeWidth="1.8"
-            transform={`rotate(${deg} 110 110)`}
-          />
+          <path key={deg} d="M110 110 Q94 58, 110 16 Q126 58, 110 110 Z" stroke="#FBBF24" strokeWidth="1.8" transform={`rotate(${deg} 110 110)`} />
         ))}
         <circle cx="110" cy="110" r="46" stroke="#F43F5E" strokeWidth="2" strokeDasharray="6 4" />
         <circle cx="110" cy="110" r="24" stroke="#FDE047" strokeWidth="2.5" />
       </svg>
 
-      {/* Row of Sculpted Earthen Diyas with Oil Sheen & Flickering Multi-Layer Flames */}
-      {diyas.map((left, i) => (
-        <div key={i} className="absolute bottom-1 -translate-x-1/2 opacity-95" style={{ left: `${left}%` }}>
-          <svg width="52" height="46" viewBox="0 0 56 48">
-            <circle cx="28" cy="16" r="18" fill="url(#diyaHalo)" />
-            {/* Multi-layer Flame */}
-            <g style={{ transformOrigin: '28px 22px', animation: `festFlicker ${1.2 + i * 0.22}s ease-in-out infinite` }}>
+      {/* Prominent Sculpted Earthen Diyas on Open Mid-Side Perches (inlined gradients) */}
+      {sideDiyas.map((d) => (
+        <div key={d.i} className={`absolute ${d.cls} opacity-95`}>
+          <svg width="56" height="50" viewBox="0 0 56 48">
+            <defs>
+              <linearGradient id={`dwClay${d.i}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#D97706" />
+                <stop offset="55%" stopColor="#92400E" />
+                <stop offset="100%" stopColor="#451A03" />
+              </linearGradient>
+              <radialGradient id={`dwHalo${d.i}`} cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#FDE047" stopOpacity="0.65" />
+                <stop offset="55%" stopColor="#F97316" stopOpacity="0.25" />
+                <stop offset="100%" stopColor="#F97316" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            <circle cx="28" cy="16" r="18" fill={`url(#dwHalo${d.i})`} />
+            <g style={{ transformOrigin: '28px 22px', animation: `festFlicker ${1.2 + d.i * 0.22}s ease-in-out infinite` }}>
               <path d="M28 4 C34 12, 34 21, 28 24 C22 21, 22 12, 28 4 Z" fill="#F97316" />
               <path d="M28 9 C32 14, 32 20, 28 22 C24 20, 24 14, 28 9 Z" fill="#FACC15" />
               <path d="M28 14 C30 17, 30 20, 28 21 C26 20, 26 17, 28 14 Z" fill="#FFFFFF" />
             </g>
-            {/* Cotton Wick */}
             <line x1="28" y1="21" x2="28" y2="27" stroke="#1E1B4B" strokeWidth="1.6" />
-            {/* Terracotta Diya Sculpted Bowl */}
-            <path d="M4 26 Q28 45, 52 26 Q38 30, 28 30 Q18 30, 4 26 Z" fill="url(#diyaClay)" stroke="#FBBF24" strokeWidth="1.2" />
+            <path d="M4 26 Q28 45, 52 26 Q38 30, 28 30 Q18 30, 4 26 Z" fill={`url(#dwClay${d.i})`} stroke="#FBBF24" strokeWidth="1.2" />
             <ellipse cx="28" cy="26" rx="22" ry="4" fill="#451A03" />
-            {/* Golden Oil Sheen */}
             <ellipse cx="28" cy="26" rx="16" ry="2.2" fill="#F59E0B" opacity="0.6" />
           </svg>
         </div>

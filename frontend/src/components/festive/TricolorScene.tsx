@@ -12,16 +12,6 @@ export const TricolorScene: React.FC = () => {
 
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
-      <svg className="absolute w-0 h-0">
-        <defs>
-          <linearGradient id="trPole" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#475569" />
-            <stop offset="50%" stopColor="#F8FAFC" />
-            <stop offset="100%" stopColor="#334155" />
-          </linearGradient>
-        </defs>
-      </svg>
-
       {/* Top Flowing Tricolor Silk Ribbon Wave */}
       <svg className="absolute top-0 left-0 w-full h-24 opacity-85" viewBox="0 0 420 96" preserveAspectRatio="none">
         <path d="M0 0 H420 V16 C320 40, 160 -2, 0 26 Z" fill="#FF9933" />
@@ -29,9 +19,16 @@ export const TricolorScene: React.FC = () => {
         <path d="M0 40 C160 12, 320 54, 420 30 V44 C320 68, 160 26, 0 54 Z" fill="#138808" opacity="0.9" />
       </svg>
 
-      {/* Cloth-Wave Indian National Flag waving on pole (top-left) */}
-      <svg className="absolute top-4 left-1 w-32 h-24 opacity-90 drop-shadow-sm" viewBox="0 0 140 100" fill="none">
-        <rect x="8" y="6" width="4" height="94" rx="2" fill="url(#trPole)" />
+      {/* Cloth-Wave Indian National Flag waving on pole (top-left, inlined gradient) */}
+      <svg className="absolute top-4 left-1 w-32 h-24 opacity-92 drop-shadow-sm" viewBox="0 0 140 100" fill="none">
+        <defs>
+          <linearGradient id="trPoleInl" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#475569" />
+            <stop offset="50%" stopColor="#F8FAFC" />
+            <stop offset="100%" stopColor="#334155" />
+          </linearGradient>
+        </defs>
+        <rect x="8" y="6" width="4" height="94" rx="2" fill="url(#trPoleInl)" />
         <circle cx="10" cy="6" r="3.5" fill="#FBBF24" stroke="#92400E" strokeWidth="0.8" />
         {/* Saffron Band */}
         <path fill="#FF9933">

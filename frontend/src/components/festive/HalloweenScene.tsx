@@ -68,29 +68,22 @@ export const HalloweenScene: React.FC = () => {
         <circle cx="30" cy="22" r="2.8" fill="#09090B" />
       </svg>
 
-      {/* Haunted Victorian House & Twisted Bare Tree Horizon */}
-      <svg className="absolute bottom-0 left-0 w-full h-36 opacity-80" viewBox="0 0 420 144" preserveAspectRatio="none">
-        {/* Hill */}
-        <path d="M0 144 V108 Q110 82, 220 106 Q330 128, 420 96 V144 Z" fill="#09090B" />
-        {/* Haunted House Silhouette */}
-        <g transform="translate(150, 40)" fill="#09090B">
+      {/* Haunted Victorian House & Twisted Bare Tree (Open Mid-Horizon — Clearly Visible!) */}
+      <svg className="absolute top-[33%] left-0 w-full h-36 opacity-75" viewBox="0 0 420 144" preserveAspectRatio="none">
+        <path d="M0 144 V108 Q110 82, 220 106 Q330 128, 420 96 V144 Z" fill="#09090B" opacity="0.55" />
+        <g transform="translate(150, 38)" fill="#09090B">
           <polygon points="0,34 26,6 52,34" />
           <rect x="6" y="34" width="40" height="44" />
           <polygon points="44,44 62,18 80,44" />
           <rect x="46" y="44" width="32" height="34" />
-          {/* Warmly glowing windows */}
           <rect x="18" y="44" width="8" height="12" rx="4" fill="#FBBF24" style={{ animation: 'festFlicker 3.2s infinite' }} />
           <rect x="58" y="54" width="7" height="10" rx="3.5" fill="#F59E0B" style={{ animation: 'festFlicker 2.6s infinite' }} />
         </g>
-        {/* Twisted Bare Tree */}
         <path d="M356 106 L360 56 M360 74 L344 58 M360 68 L378 52 M360 58 L352 40" stroke="#09090B" strokeWidth="4" strokeLinecap="round" fill="none" />
       </svg>
 
-      {/* Creeping Low Fog */}
-      <div className="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-purple-950/65 via-orange-950/20 to-transparent" />
-
-      {/* Detailed Ribbed Jack-o'-Lantern Pumpkins */}
-      <svg className="absolute bottom-2 left-3 w-18 h-16 opacity-95" viewBox="0 0 68 60">
+      {/* Detailed Ribbed Jack-o'-Lantern Pumpkins (Open Mid-Sides!) */}
+      <svg className="absolute top-[49%] left-2 w-18 h-16 opacity-95" viewBox="0 0 68 60">
         <rect x="31" y="2" width="6" height="11" rx="2" fill="#15803D" />
         <ellipse cx="34" cy="36" rx="28" ry="21" fill="#F97316" stroke="#9A3412" strokeWidth="1.8" />
         <ellipse cx="34" cy="36" rx="16" ry="21" fill="none" stroke="#C2410C" strokeWidth="1.2" opacity="0.6" />
@@ -98,7 +91,7 @@ export const HalloweenScene: React.FC = () => {
         <polygon points="46,28 50,34 40,34" fill="#FEF08A" style={{ animation: 'festFlicker 2s infinite' }} />
         <path d="M18 42 Q34 50, 50 42 L45 46 L39 44 L34 48 L29 44 L23 46 Z" fill="#FEF08A" />
       </svg>
-      <svg className="absolute bottom-2 right-4 w-13 h-12 opacity-90" viewBox="0 0 68 60">
+      <svg className="absolute top-[50%] right-3 w-14 h-13 opacity-92" viewBox="0 0 68 60">
         <rect x="31" y="2" width="6" height="11" rx="2" fill="#166534" />
         <ellipse cx="34" cy="36" rx="27" ry="20" fill="#EA580C" stroke="#7C2D12" strokeWidth="1.8" />
         <polygon points="22,28 28,34 18,34" fill="#FDE047" style={{ animation: 'festFlicker 2.7s infinite' }} />

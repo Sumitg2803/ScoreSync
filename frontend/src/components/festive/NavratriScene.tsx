@@ -10,23 +10,8 @@ import React from 'react';
 export const NavratriScene: React.FC = () => {
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
-      <svg className="absolute w-0 h-0">
-        <defs>
-          <linearGradient id="navBrass" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#FEF08A" />
-            <stop offset="50%" stopColor="#F59E0B" />
-            <stop offset="100%" stopColor="#92400E" />
-          </linearGradient>
-        </defs>
-      </svg>
-
       {/* Rotating Multi-Layer Garba Mandala */}
-      <svg
-        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 opacity-[0.17]"
-        style={{ animation: 'festSpinSlow 44s linear infinite' }}
-        viewBox="0 0 220 220"
-        fill="none"
-      >
+      <svg className="absolute top-[36%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 opacity-[0.18]" style={{ animation: 'festSpinSlow 44s linear infinite' }} viewBox="0 0 220 220" fill="none">
         <circle cx="110" cy="110" r="96" stroke="#DC2626" strokeWidth="2.5" strokeDasharray="8 6" />
         <circle cx="110" cy="110" r="76" stroke="#0D9488" strokeWidth="2" />
         {Array.from({ length: 12 }, (_, i) => i * 30).map((deg) => (
@@ -83,16 +68,23 @@ export const NavratriScene: React.FC = () => {
         >
           <div className="w-[1.5px] h-7 bg-amber-600 mx-auto" />
           <svg width="20" height="22" viewBox="0 0 24 24">
-            <path d="M12 2 C7 2, 5 7, 5 13 L2 18 H22 L19 13 C19 7, 17 2, 12 2 Z" fill="url(#navBrass)" stroke="#92400E" strokeWidth="1" />
+            <defs>
+              <linearGradient id={`navBrass${idx}`} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#FEF08A" />
+                <stop offset="50%" stopColor="#F59E0B" />
+                <stop offset="100%" stopColor="#92400E" />
+              </linearGradient>
+            </defs>
+            <path d="M12 2 C7 2, 5 7, 5 13 L2 18 H22 L19 13 C19 7, 17 2, 12 2 Z" fill={`url(#navBrass${idx})`} stroke="#92400E" strokeWidth="1" />
             <circle cx="12" cy="20" r="2.5" fill="#78350F" />
           </svg>
         </div>
       ))}
 
-      {/* Durga Puja Pink Lotus & Alpona Corner Motifs (Bottom-Left & Right) */}
+      {/* Durga Puja Pink Lotus & Alpona Corner Motifs (Open Mid-Sides!) */}
       {[
-        { cls: 'bottom-2 left-2', flip: '' },
-        { cls: 'bottom-2 right-2', flip: '-scale-x-100' },
+        { cls: 'top-[47%] left-1', flip: '' },
+        { cls: 'top-[47%] right-1', flip: '-scale-x-100' },
       ].map((pos, idx) => (
         <svg key={idx} className={`absolute ${pos.cls} ${pos.flip} w-20 h-16 opacity-80`} viewBox="0 0 88 68">
           <path d="M44 58 C24 58, 12 46, 8 32 C22 32, 34 40, 44 58 Z" fill="#F472B6" stroke="#BE185D" strokeWidth="1" />

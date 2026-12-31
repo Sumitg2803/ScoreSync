@@ -68,20 +68,19 @@ export const MakarSankrantiScene: React.FC = () => {
         <polygon points="40,60 30,74 50,74" fill="#FACC15" />
       </svg>
 
-      {/* Harvest Sugarcane Stalks & Til-Gul Plate (Bottom-Left) */}
-      <svg className="absolute bottom-1 left-2 w-24 h-24 opacity-75" viewBox="0 0 96 96" fill="none">
+      {/* Harvest Sugarcane Stalks & Til-Gul Plate (Open Mid-Left!) */}
+      <svg className="absolute top-[46%] left-1 w-24 h-24 opacity-85" viewBox="0 0 96 96" fill="none">
         <path d="M18 94 L28 16" stroke="#15803D" strokeWidth="5.5" strokeLinecap="round" />
         <path d="M22 68 L26 68 M24 48 L28 48 M26 30 L30 30" stroke="#FEF08A" strokeWidth="1.8" />
         <path d="M28 18 Q48 10, 56 26 M26 24 Q8 16, 4 30" stroke="#16A34A" strokeWidth="2.5" strokeLinecap="round" />
-        {/* Til-Gul Ladoo plate */}
         <ellipse cx="56" cy="84" rx="22" ry="6" fill="#D97706" />
         <circle cx="48" cy="76" r="7" fill="#FDE68A" stroke="#B45309" strokeWidth="1" />
         <circle cx="62" cy="76" r="7" fill="#FCD34D" stroke="#B45309" strokeWidth="1" />
         <circle cx="55" cy="68" r="6.5" fill="#FEF3C7" stroke="#B45309" strokeWidth="1" />
       </svg>
 
-      {/* Detailed Wooden Charkhi Spool (Bottom-Right) */}
-      <svg className="absolute bottom-3 right-3 w-16 h-16 opacity-75" viewBox="0 0 64 64" fill="none">
+      {/* Detailed Wooden Charkhi Spool (Open Mid-Right!) */}
+      <svg className="absolute top-[48%] right-2 w-16 h-16 opacity-85" viewBox="0 0 64 64" fill="none">
         <rect x="4" y="29" width="56" height="6" rx="3" fill="#78350F" />
         <rect x="16" y="14" width="32" height="36" rx="4" fill="#FDE68A" stroke="#B45309" strokeWidth="2" />
         {[20, 26, 32, 38, 44].map((y, i) => (

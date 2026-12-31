@@ -13,77 +13,55 @@ export const RakshaBandhanScene: React.FC = () => {
 
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
-      <svg className="absolute w-0 h-0">
+      {/* Top-Left Ultra-Detailed Crimson & Kundan Rakhi (inlined gradients) */}
+      <svg className="absolute top-6 left-0 w-40 h-40 opacity-92 drop-shadow-sm" viewBox="0 0 160 160" fill="none">
         <defs>
-          <radialGradient id="rbGold" cx="35%" cy="30%" r="70%">
+          <radialGradient id="rbGoldL" cx="35%" cy="30%" r="70%">
             <stop offset="0%" stopColor="#FEF9C3" />
             <stop offset="55%" stopColor="#F59E0B" />
             <stop offset="100%" stopColor="#92400E" />
           </radialGradient>
-          <radialGradient id="rbRuby" cx="35%" cy="30%" r="70%">
+          <radialGradient id="rbRubyL" cx="35%" cy="30%" r="70%">
             <stop offset="0%" stopColor="#FDA4AF" />
             <stop offset="55%" stopColor="#E11D48" />
             <stop offset="100%" stopColor="#881337" />
           </radialGradient>
         </defs>
-      </svg>
-
-      {/* Top-Left Ultra-Detailed Crimson & Kundan Rakhi */}
-      <svg className="absolute top-6 left-0 w-40 h-40 opacity-92 drop-shadow-sm" viewBox="0 0 160 160" fill="none">
-        {/* Braided Red-Gold Mauli Thread */}
         <path d="M0 36 Q42 24, 78 46" stroke="#9F1239" strokeWidth="6" />
         <path d="M0 36 Q42 24, 78 46" stroke="#FBBF24" strokeWidth="2.2" strokeDasharray="6 5" />
-        {/* Pearl side beads */}
         <circle cx="32" cy="31" r="4" fill="#FFFBEB" stroke="#D97706" strokeWidth="0.9" />
-        <circle cx="48" cy="34" r="3.5" fill="url(#rbGold)" />
-
-        {/* Swaying Gold-Bead Latkan Tassel */}
+        <circle cx="48" cy="34" r="3.5" fill="url(#rbGoldL)" />
         <g style={{ transformOrigin: '78px 66px', animation: 'festSwayGentle 3.3s ease-in-out infinite' }}>
           <line x1="78" y1="66" x2="78" y2="104" stroke="#D97706" strokeWidth="2" />
           <circle cx="78" cy="78" r="4.5" fill="#FFFBEB" stroke="#D97706" strokeWidth="1" />
-          <circle cx="78" cy="91" r="4" fill="url(#rbGold)" />
+          <circle cx="78" cy="91" r="4" fill="url(#rbGoldL)" />
           <polygon points="78,100 68,126 88,126" fill="#E11D48" stroke="#FBBF24" strokeWidth="1" />
           <line x1="72" y1="126" x2="72" y2="132" stroke="#FBBF24" strokeWidth="1.5" />
           <line x1="78" y1="126" x2="78" y2="134" stroke="#FBBF24" strokeWidth="1.5" />
           <line x1="84" y1="126" x2="84" y2="132" stroke="#FBBF24" strokeWidth="1.5" />
         </g>
-
-        {/* Detailed Kundan Medallion */}
         <g transform="translate(78, 46)">
           {petals.map((deg) => (
-            <ellipse
-              key={deg}
-              cx="0"
-              cy="-19"
-              rx="6.5"
-              ry="11"
-              fill={deg % 90 === 0 ? '#E11D48' : 'url(#rbGold)'}
-              stroke="#FEF08A"
-              strokeWidth="0.7"
-              transform={`rotate(${deg})`}
-            />
+            <ellipse key={deg} cx="0" cy="-19" rx="6.5" ry="11" fill={deg % 90 === 0 ? '#E11D48' : 'url(#rbGoldL)'} stroke="#FEF08A" strokeWidth="0.7" transform={`rotate(${deg})`} />
           ))}
           {pearls.map((deg) => (
-            <circle
-              key={deg}
-              cx="0"
-              cy="-13"
-              r="2.4"
-              fill="#FFFBEB"
-              stroke="#B45309"
-              strokeWidth="0.5"
-              transform={`rotate(${deg})`}
-            />
+            <circle key={deg} cx="0" cy="-13" r="2.4" fill="#FFFBEB" stroke="#B45309" strokeWidth="0.5" transform={`rotate(${deg})`} />
           ))}
-          <circle cx="0" cy="0" r="10.5" fill="url(#rbGold)" stroke="#881337" strokeWidth="1.6" />
-          <circle cx="0" cy="0" r="5.5" fill="url(#rbRuby)" />
-          {/* Jewel glint sparkle */}
+          <circle cx="0" cy="0" r="10.5" fill="url(#rbGoldL)" stroke="#881337" strokeWidth="1.6" />
+          <circle cx="0" cy="0" r="5.5" fill="url(#rbRubyL)" />
           <circle cx="-2" cy="-2" r="2" fill="#FFFFFF" style={{ animation: 'festFlicker 2.4s infinite' }} />
         </g>
       </svg>
 
-      {/* Top-Right Ultra-Detailed Royal Purple & Pearl Rakhi */}
+      {/* Top-Right Ultra-Detailed Royal Purple & Pearl Rakhi (inlined gradients) */}
       <svg className="absolute top-6 right-0 w-40 h-40 opacity-92 -scale-x-100 drop-shadow-sm" viewBox="0 0 160 160" fill="none">
+        <defs>
+          <radialGradient id="rbGoldR" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stopColor="#FEF9C3" />
+            <stop offset="55%" stopColor="#F59E0B" />
+            <stop offset="100%" stopColor="#92400E" />
+          </radialGradient>
+        </defs>
         <path d="M0 36 Q42 24, 78 46" stroke="#5B21B6" strokeWidth="6" />
         <path d="M0 36 Q42 24, 78 46" stroke="#FBBF24" strokeWidth="2.2" strokeDasharray="6 5" />
         <circle cx="34" cy="32" r="4" fill="#FFFBEB" stroke="#D97706" strokeWidth="0.9" />
@@ -94,22 +72,12 @@ export const RakshaBandhanScene: React.FC = () => {
         </g>
         <g transform="translate(78, 46)">
           {petals.map((deg) => (
-            <ellipse
-              key={deg}
-              cx="0"
-              cy="-19"
-              rx="6.5"
-              ry="11"
-              fill={deg % 90 === 0 ? '#7C3AED' : 'url(#rbGold)'}
-              stroke="#FEF08A"
-              strokeWidth="0.7"
-              transform={`rotate(${deg})`}
-            />
+            <ellipse key={deg} cx="0" cy="-19" rx="6.5" ry="11" fill={deg % 90 === 0 ? '#7C3AED' : 'url(#rbGoldR)'} stroke="#FEF08A" strokeWidth="0.7" transform={`rotate(${deg})`} />
           ))}
           {pearls.map((deg) => (
             <circle key={deg} cx="0" cy="-13" r="2.4" fill="#FFFBEB" stroke="#B45309" strokeWidth="0.5" transform={`rotate(${deg})`} />
           ))}
-          <circle cx="0" cy="0" r="10.5" fill="url(#rbGold)" stroke="#4C1D95" strokeWidth="1.6" />
+          <circle cx="0" cy="0" r="10.5" fill="url(#rbGoldR)" stroke="#4C1D95" strokeWidth="1.6" />
           <circle cx="0" cy="0" r="5.5" fill="#6D28D9" />
           <circle cx="-2" cy="-2" r="2" fill="#FFFFFF" style={{ animation: 'festFlicker 2.8s infinite' }} />
         </g>

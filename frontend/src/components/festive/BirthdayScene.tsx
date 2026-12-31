@@ -45,21 +45,20 @@ export const BirthdayScene: React.FC = () => {
         </div>
       ))}
 
-      {/* Wrapped Gift Box with Gently Popping Lid (Bottom-Left) */}
-      <svg className="absolute bottom-2 left-3 w-20 h-20 opacity-90" viewBox="0 0 80 80">
+      {/* Wrapped Gift Box with Gently Popping Lid (Open Mid-Left!) */}
+      <svg className="absolute top-[45%] left-1 w-20 h-20 opacity-92" viewBox="0 0 80 80">
         <rect x="14" y="34" width="52" height="36" rx="4" fill="#38BDF8" stroke="#0284C7" strokeWidth="1.5" />
         <rect x="35" y="34" width="10" height="36" fill="#FACC15" />
         <g style={{ transformOrigin: '40px 34px', animation: 'festLidPop 4.5s ease-in-out infinite' }}>
           <rect x="10" y="24" width="60" height="12" rx="3" fill="#0EA5E9" stroke="#0369A1" strokeWidth="1.5" />
           <rect x="35" y="24" width="10" height="12" fill="#FACC15" />
-          {/* Silky Ribbon Bow */}
           <ellipse cx="32" cy="20" rx="8" ry="5" transform="rotate(-22 32 20)" fill="#FACC15" stroke="#B45309" strokeWidth="1" />
           <ellipse cx="48" cy="20" rx="8" ry="5" transform="rotate(22 48 20)" fill="#FACC15" stroke="#B45309" strokeWidth="1" />
         </g>
       </svg>
 
-      {/* Multi-Tier Frosted Birthday Cake with Flickering Candles (Bottom-Right) */}
-      <svg className="absolute bottom-2 right-2 w-26 h-26 opacity-95" viewBox="0 0 104 104">
+      {/* Multi-Tier Frosted Birthday Cake with Flickering Candles (Open Mid-Right!) */}
+      <svg className="absolute top-[43%] right-1 w-26 h-26 opacity-95" viewBox="0 0 104 104">
         {/* Golden Platter */}
         <ellipse cx="52" cy="94" rx="46" ry="5" fill="#F59E0B" opacity="0.85" />
         {/* Bottom Tier */}
