@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Mail, MessageSquare, Bug, Sparkles } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { FeedbackModal } from './FeedbackModal';
-import { FestiveBackdrop } from './FestiveBackdrop';
+import { FestiveSceneRenderer } from './festive/FestiveSceneRenderer';
 import { useGameStore } from '../store/useGameStore';
 import { computeEffectiveMaintenance } from './MaintenanceOverlay';
 import { getFestiveThemeConfig } from '../utils/festiveThemes';
@@ -55,8 +55,8 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
           dark ? theme.containerDarkBg : theme.containerLightBg
         } ${className}`}
       >
-        {/* Heavy Festive Canvas & Ribbon Effects */}
-        <FestiveBackdrop theme={theme} />
+        {/* Bespoke Festival Scene Artwork & Animation */}
+        <FestiveSceneRenderer themeId={theme.id} />
 
         {/* Subtle decorative background wave blur when in Default mode */}
         {!dark && theme.id === 'none' && (

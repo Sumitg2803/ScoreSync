@@ -188,25 +188,6 @@ export const WelcomeScreen: React.FC = () => {
           </button>
         </div>
 
-        {/* Bold Festive Hero Banner on Home Page when active */}
-        {activeFestive.id !== 'none' && (
-          <motion.div
-            initial={{ opacity: 0, y: -10, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            className={`mt-3 mb-2 px-4 py-3 rounded-2xl bg-gradient-to-r ${activeFestive.bannerGradient} ${activeFestive.bannerText} shadow-xl flex items-center gap-3 border border-white/30`}
-          >
-            <span className="text-2xl shrink-0 animate-bounce">{activeFestive.emoji}</span>
-            <div className="min-w-0 flex-1 text-left">
-              <div className="text-xs font-black uppercase tracking-wider">
-                {activeFestive.name}
-              </div>
-              <div className="text-[11px] font-bold leading-snug opacity-95">
-                {festiveTheme?.custom_message || activeFestive.defaultGreeting}
-              </div>
-            </div>
-          </motion.div>
-        )}
-
         {/* Center Hero Section with Official Logo */}
         <div className="flex-1 flex flex-col items-center justify-center my-auto text-center">
           <motion.div
