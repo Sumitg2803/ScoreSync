@@ -26,7 +26,7 @@ export const FESTIVE_THEMES: Record<string, FestiveThemeConfig> = {
     emoji: '🎆',
     isDarkTheme: false,
     outerBg: 'bg-gradient-to-br from-amber-100 via-white to-sky-100',
-    containerLightBg: 'bg-gradient-to-b from-[#FFFDF5] via-[#FFFFFF] to-[#FFF3D1] text-[#1E1B4B]',
+    containerLightBg: 'bg-gradient-to-br from-amber-100 via-[#FFFDF7] to-sky-100 text-[#1E1B4B]',
     containerDarkBg: 'bg-gradient-to-b from-[#0C0824] via-[#150E3B] to-[#1B1142] text-white',
     transitionType: 'burst',
   },

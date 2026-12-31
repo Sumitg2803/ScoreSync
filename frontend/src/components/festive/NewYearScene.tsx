@@ -1,14 +1,14 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { useFestiveRuntime } from '../../hooks/useFestiveRuntime';
 
 /**
  * New Year 2027 — Front-and-Center Bright Champagne & Metallic Foil Celebration:
- * - Reflective metallic foil 2-0-2-7 ornaments swinging prominently across upper sky
- * - Playful 2026 -> eraser wipe -> 2027 transformation prominently visible right at top-[16%]
- * - Champagne flutes & party popper positioned in open mid-side zones (top-[46%]) — NEVER buried behind buttons!
- * - All <defs> gradients inlined inside each <svg>.
+ * - Uses React useId() so SVG gradients NEVER collide between desktop outer backdrop & mobile frame
+ * - Vibrant colorful metallic 2-0-2-7 ornaments (Gold, Royal Blue, Rose Magenta, Deep Gold-Violet)
+ * - Matches desktop's warm amber -> white -> sky-blue gradient on mobile too
  */
 export const NewYearScene: React.FC = () => {
+  const uid = useId().replace(/:/g, '');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const { shouldAnimate, quality } = useFestiveRuntime();
 
@@ -159,10 +159,10 @@ export const NewYearScene: React.FC = () => {
   }, [shouldAnimate, quality]);
 
   const foilDigits = [
-    { d: '2', left: '15%', len: 28, c1: '#FEF08A', c2: '#D97706', c3: '#78350F', delay: '0s' },
-    { d: '0', left: '36%', len: 38, c1: '#F8FAFC', c2: '#64748B', c3: '#1E293B', delay: '0.5s' },
-    { d: '2', left: '57%', len: 32, c1: '#FCE7F3', c2: '#DB2777', c3: '#831843', delay: '0.9s' },
-    { d: '7', left: '78%', len: 42, c1: '#FEF08A', c2: '#D97706', c3: '#78350F', delay: '0.3s' },
+    { d: '2', left: '15%', len: 28, c1: '#FBBF24', c2: '#D97706', c3: '#92400E', stroke: '#78350F', delay: '0s' },
+    { d: '0', left: '36%', len: 38, c1: '#38BDF8', c2: '#2563EB', c3: '#1E3A8A', stroke: '#172554', delay: '0.5s' },
+    { d: '2', left: '57%', len: 32, c1: '#F472B6', c2: '#DB2777', c3: '#831843', stroke: '#500724', delay: '0.9s' },
+    { d: '7', left: '78%', len: 42, c1: '#A855F7', c2: '#7C3AED', c3: '#4C1D95', stroke: '#2E1065', delay: '0.3s' },
   ];
 
   const bunting = ['#F59E0B', '#1E1B4B', '#E11D48', '#2563EB', '#D97706', '#7C3AED', '#F59E0B'];
@@ -192,21 +192,21 @@ export const NewYearScene: React.FC = () => {
       {/* Curling Gold & Silver Decorative Ribbons */}
       <svg className="absolute top-0 left-0 w-24 h-48 opacity-85" viewBox="0 0 100 190" fill="none">
         <defs>
-          <linearGradient id="nyRibG" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#FEF08A" />
+          <linearGradient id={`nyRibG-${uid}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#FDE047" />
             <stop offset="50%" stopColor="#D97706" />
             <stop offset="100%" stopColor="#78350F" />
           </linearGradient>
         </defs>
-        <path d="M8 0 C26 26, -6 48, 24 76 C44 96, 6 118, 22 150 C30 166, 14 178, 18 188" stroke="url(#nyRibG)" strokeWidth="4.5" strokeLinecap="round" />
-        <path d="M30 0 C14 34, 48 56, 26 88 C12 110, 44 134, 28 168" stroke="#64748B" strokeWidth="3" strokeLinecap="round" />
+        <path d="M8 0 C26 26, -6 48, 24 76 C44 96, 6 118, 22 150 C30 166, 14 178, 18 188" stroke={`url(#nyRibG-${uid})`} strokeWidth="4.5" strokeLinecap="round" />
+        <path d="M30 0 C14 34, 48 56, 26 88 C12 110, 44 134, 28 168" stroke="#2563EB" strokeWidth="3" strokeLinecap="round" />
       </svg>
       <svg className="absolute top-0 right-0 w-24 h-48 opacity-85 -scale-x-100" viewBox="0 0 100 190" fill="none">
         <path d="M8 0 C26 26, -6 48, 24 76 C44 96, 6 118, 22 150 C30 166, 14 178, 18 188" stroke="#DB2777" strokeWidth="4.5" strokeLinecap="round" />
         <path d="M30 0 C14 34, 48 56, 26 88 C12 110, 44 134, 28 168" stroke="#F59E0B" strokeWidth="3" strokeLinecap="round" />
       </svg>
 
-      {/* Hanging Reflective Foil 2-0-2-7 Ornaments (inlined gradients) */}
+      {/* Hanging Colorful Foil 2-0-2-7 Ornaments (unique gradient IDs via useId — vibrant on mobile & desktop!) */}
       {foilDigits.map((item, idx) => (
         <div
           key={idx}
@@ -215,15 +215,25 @@ export const NewYearScene: React.FC = () => {
         >
           <div className="w-[1.5px] bg-gradient-to-b from-amber-600 via-amber-400 to-amber-700" style={{ height: item.len }} />
           <div className="w-1.5 h-1.5 rounded-full bg-amber-400 border border-amber-700 -mt-1" />
-          <svg width="34" height="42" viewBox="0 0 36 44" className="drop-shadow-[0_4px_6px_rgba(120,53,15,0.28)]">
+          <svg width="36" height="44" viewBox="0 0 38 46" className="drop-shadow-[0_3px_6px_rgba(0,0,0,0.22)]">
             <defs>
-              <linearGradient id={`nyFoil${idx}`} x1="0" y1="0" x2="1" y2="1">
+              <linearGradient id={`nyFoil-${uid}-${idx}`} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor={item.c1} />
-                <stop offset="48%" stopColor={item.c2} />
+                <stop offset="52%" stopColor={item.c2} />
                 <stop offset="100%" stopColor={item.c3} />
               </linearGradient>
             </defs>
-            <text x="18" y="34" textAnchor="middle" fontSize="36" fontWeight="900" fill={`url(#nyFoil${idx})`} stroke="#FFFFFF" strokeWidth="1">
+            <text
+              x="19"
+              y="35"
+              textAnchor="middle"
+              fontSize="36"
+              fontWeight="900"
+              style={{ fill: `url(#nyFoil-${uid}-${idx})` }}
+              fill={item.c2}
+              stroke={item.stroke}
+              strokeWidth="0.9"
+            >
               {item.d}
             </text>
           </svg>
@@ -245,20 +255,20 @@ export const NewYearScene: React.FC = () => {
       {/* Shaded Clinking Champagne Flutes (Open Mid-Left Zone — NEVER hidden behind buttons!) */}
       <svg className="absolute top-[46%] left-1 w-24 h-28 opacity-90" viewBox="0 0 96 112" fill="none">
         <defs>
-          <linearGradient id="nyChamp" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={`nyChamp-${uid}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#FEF08A" />
             <stop offset="100%" stopColor="#F59E0B" />
           </linearGradient>
         </defs>
         <g transform="rotate(-14 38 72)">
           <path d="M26 24 H48 L44 62 Q37 70, 30 62 Z" fill="rgba(255,255,255,0.8)" stroke="#B45309" strokeWidth="1.4" />
-          <path d="M28 38 H46 L43 61 Q37 68, 31 61 Z" fill="url(#nyChamp)" />
+          <path d="M28 38 H46 L43 61 Q37 68, 31 61 Z" fill={`url(#nyChamp-${uid})`} />
           <line x1="37" y1="67" x2="37" y2="96" stroke="#92400E" strokeWidth="2.2" />
           <ellipse cx="37" cy="98" rx="11" ry="3.2" fill="#FDE68A" stroke="#92400E" strokeWidth="1.2" />
         </g>
         <g transform="rotate(14 58 72)">
           <path d="M48 24 H70 L66 62 Q59 70, 52 62 Z" fill="rgba(255,255,255,0.8)" stroke="#B45309" strokeWidth="1.4" />
-          <path d="M50 38 H68 L65 61 Q59 68, 53 61 Z" fill="url(#nyChamp)" />
+          <path d="M50 38 H68 L65 61 Q59 68, 53 61 Z" fill={`url(#nyChamp-${uid})`} />
           <line x1="59" y1="67" x2="59" y2="96" stroke="#92400E" strokeWidth="2.2" />
           <ellipse cx="59" cy="98" rx="11" ry="3.2" fill="#FDE68A" stroke="#92400E" strokeWidth="1.2" />
         </g>
@@ -268,13 +278,13 @@ export const NewYearScene: React.FC = () => {
       {/* Detailed Party Popper (Open Mid-Right Zone) */}
       <svg className="absolute top-[47%] right-2 w-20 h-20 opacity-90" viewBox="0 0 80 80" fill="none">
         <defs>
-          <linearGradient id="nyPop" x1="0" y1="1" x2="1" y2="0">
+          <linearGradient id={`nyPop-${uid}`} x1="0" y1="1" x2="1" y2="0">
             <stop offset="0%" stopColor="#B45309" />
             <stop offset="50%" stopColor="#FBBF24" />
             <stop offset="100%" stopColor="#FEF08A" />
           </linearGradient>
         </defs>
-        <polygon points="10,68 42,28 54,40" fill="url(#nyPop)" stroke="#78350F" strokeWidth="1.4" strokeLinejoin="round" />
+        <polygon points="10,68 42,28 54,40" fill={`url(#nyPop-${uid})`} stroke="#78350F" strokeWidth="1.4" strokeLinejoin="round" />
         <path d="M22 53 L32 63 M32 41 L44 53" stroke="#E11D48" strokeWidth="3.2" />
         <ellipse cx="48" cy="34" rx="8.5" ry="3.5" transform="rotate(45 48 34)" fill="#78350F" />
         <path d="M52 28 C60 12, 68 14, 72 6" stroke="#2563EB" strokeWidth="2.5" strokeLinecap="round" />
