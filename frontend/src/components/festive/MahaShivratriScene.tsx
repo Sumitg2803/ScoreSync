@@ -1,83 +1,121 @@
 import React from 'react';
 
 /**
- * Maha Shivratri:
- * - Detailed glowing Trishul (trident) with tied Damru standing gracefully along the side
- * - Luminous crescent moon nestled in cosmic indigo mist at top-left
- * - Subtle rotating cosmic halo & sacred stardust
+ * Maha Shivratri (Refined Clean Edition):
+ * - Crisp, symmetrical, razor-sharp silver-white Trishul with balanced curved prongs & lotus collar
+ * - Properly proportioned traditional Damru tied cleanly with sacred red-gold cord (mauli) & taut strikers
+ * - Luminous crescent moon nestled in calm cosmic indigo mist
  */
 export const MahaShivratriScene: React.FC = () => {
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
-      {/* Cosmic Nebula Glow */}
-      <div className="absolute -top-12 -left-12 w-64 h-64 rounded-full bg-cyan-500/20 blur-3xl" />
-      <div className="absolute bottom-0 right-0 w-72 h-72 rounded-full bg-indigo-500/25 blur-3xl" />
+      {/* Calm Cosmic Nebula Glow */}
+      <div className="absolute -top-16 -left-16 w-64 h-64 rounded-full bg-cyan-500/18 blur-3xl" />
+      <div className="absolute bottom-0 right-0 w-72 h-72 rounded-full bg-indigo-500/22 blur-3xl" />
 
-      {/* Rotating Subtle Sacred Mandala Behind Center */}
+      {/* Luminous Crescent Moon (top-left) */}
+      <svg className="absolute top-8 left-5 w-16 h-16 opacity-90 drop-shadow-[0_0_18px_rgba(226,232,240,0.7)]" viewBox="0 0 80 80">
+        <path d="M52 10 A28 28 0 1 0 68 58 A22 22 0 1 1 52 10 Z" fill="#F1F5F9" />
+      </svg>
+
+      {/* Clean Subtle Cosmic Halo Ring behind center */}
       <svg
-        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 opacity-15"
+        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 opacity-[0.12]"
         style={{ animation: 'festSpinSlow 60s linear infinite' }}
         viewBox="0 0 200 200"
         fill="none"
       >
-        <circle cx="100" cy="100" r="88" stroke="#38BDF8" strokeWidth="1" strokeDasharray="6 6" />
-        <circle cx="100" cy="100" r="68" stroke="#E2E8F0" strokeWidth="0.8" />
-        <polygon points="100,24 166,138 34,138" stroke="#38BDF8" strokeWidth="1" fill="none" />
-        <polygon points="100,176 34,62 166,62" stroke="#FBBF24" strokeWidth="0.8" fill="none" />
+        <circle cx="100" cy="100" r="88" stroke="#38BDF8" strokeWidth="1" strokeDasharray="4 8" />
+        <circle cx="100" cy="100" r="68" stroke="#E2E8F0" strokeWidth="0.9" />
       </svg>
 
-      {/* Luminous Crescent Moon (top-left) */}
-      <svg className="absolute top-8 left-4 w-20 h-20 opacity-85 drop-shadow-[0_0_20px_rgba(226,232,240,0.7)]" viewBox="0 0 80 80">
-        <path
-          d="M52 10 A28 28 0 1 0 68 58 A22 22 0 1 1 52 10 Z"
-          fill="#E2E8F0"
-        />
-      </svg>
-
-      {/* Detailed Glowing Trishul & Tied Damru (right side) */}
+      {/* Crisp Symmetrical Trishul + Cleanly Tied Damru (anchored neatly on right edge) */}
       <svg
-        className="absolute bottom-4 right-2 w-28 h-80 opacity-60 drop-shadow-[0_0_16px_rgba(56,189,248,0.55)]"
-        viewBox="0 0 120 320"
+        className="absolute bottom-6 right-1 w-32 h-[340px] opacity-80 drop-shadow-[0_0_14px_rgba(56,189,248,0.45)]"
+        viewBox="0 0 160 360"
         fill="none"
       >
-        {/* Center Shaft */}
-        <line x1="60" y1="22" x2="60" y2="310" stroke="#E2E8F0" strokeWidth="4.5" strokeLinecap="round" />
-        {/* Center Blade */}
-        <path d="M60 6 L72 48 L60 62 L48 48 Z" fill="#38BDF8" stroke="#E2E8F0" strokeWidth="1.5" />
-        {/* Left & Right Curved Prongs */}
+        <defs>
+          <linearGradient id="trishulSteel" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#94A3B8" />
+            <stop offset="45%" stopColor="#F8FAFC" />
+            <stop offset="100%" stopColor="#64748B" />
+          </linearGradient>
+          <linearGradient id="damruWood" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#F59E0B" />
+            <stop offset="50%" stopColor="#B45309" />
+            <stop offset="100%" stopColor="#78350F" />
+          </linearGradient>
+        </defs>
+
+        {/* Central Shaft */}
+        <rect x="76.5" y="48" width="7" height="304" rx="3.5" fill="url(#trishulSteel)" />
+
+        {/* Central Spearhead Blade (razor-sharp symmetrical leaf shape) */}
         <path
-          d="M60 112 C28 112, 18 72, 24 38 L16 46 C20 26, 26 20, 28 20 C34 26, 36 42, 34 62 C32 82, 42 98, 60 98"
-          fill="#E2E8F0"
-          opacity="0.92"
+          d="M80 8 L92 42 L80 62 L68 42 Z"
+          fill="url(#trishulSteel)"
+          stroke="#E0F2FE"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
         />
+        <line x1="80" y1="12" x2="80" y2="58" stroke="#38BDF8" strokeWidth="1" opacity="0.8" />
+
+        {/* Left Balanced Curved Prong */}
         <path
-          d="M60 112 C92 112, 102 72, 96 38 L104 46 C100 26, 94 20, 92 20 C86 26, 84 42, 86 62 C88 82, 78 98, 60 98"
-          fill="#E2E8F0"
-          opacity="0.92"
+          d="M80 112 C42 112, 26 84, 34 44 C36 35, 31 28, 25 26 C35 28, 46 38, 44 58 C42 82, 54 100, 80 100 Z"
+          fill="url(#trishulSteel)"
+          stroke="#E0F2FE"
+          strokeWidth="0.9"
+          strokeLinejoin="round"
         />
-        {/* Ornamental Ring */}
-        <circle cx="60" cy="112" r="7" fill="#FBBF24" stroke="#FFF" strokeWidth="1.5" />
-        {/* Tied Damru (Hourglass Drum) */}
-        <g transform="translate(60, 152) rotate(-18)">
-          <polygon points="-24,-14 0,0 -24,14" fill="#D97706" stroke="#FDE68A" strokeWidth="1.5" />
-          <polygon points="24,-14 0,0 24,14" fill="#D97706" stroke="#FDE68A" strokeWidth="1.5" />
-          <rect x="-4" y="-6" width="8" height="12" rx="2" fill="#FBBF24" />
-          <line x1="0" y1="0" x2="-12" y2="20" stroke="#FDE68A" strokeWidth="1.2" />
-          <circle cx="-12" cy="20" r="2.5" fill="#FDE68A" />
+
+        {/* Right Balanced Curved Prong (exact mirror) */}
+        <path
+          d="M80 112 C118 112, 134 84, 126 44 C124 35, 129 28, 135 26 C125 28, 114 38, 116 58 C118 82, 106 100, 80 100 Z"
+          fill="url(#trishulSteel)"
+          stroke="#E0F2FE"
+          strokeWidth="0.9"
+          strokeLinejoin="round"
+        />
+
+        {/* Lotus Collar / Mount at Base of Prongs */}
+        <rect x="69" y="106" width="22" height="8" rx="4" fill="#FBBF24" stroke="#FFFBEB" strokeWidth="1" />
+        <circle cx="80" cy="110" r="3" fill="#EA580C" />
+
+        {/* Clean Proportioned Damru tied horizontally to shaft with sacred red-gold cord */}
+        <g transform="translate(80, 154) rotate(-14)">
+          {/* Left Shell */}
+          <path d="M-30 -18 L-2 -3 L-2 3 L-30 18 Z" fill="url(#damruWood)" stroke="#FDE68A" strokeWidth="1.4" strokeLinejoin="round" />
+          {/* Right Shell */}
+          <path d="M30 -18 L2 -3 L2 3 L30 18 Z" fill="url(#damruWood)" stroke="#FDE68A" strokeWidth="1.4" strokeLinejoin="round" />
+          {/* Parchment Drum Heads */}
+          <ellipse cx="-30" cy="0" rx="4" ry="18" fill="#FEF3C7" stroke="#B45309" strokeWidth="1.2" />
+          <ellipse cx="30" cy="0" rx="4" ry="18" fill="#FEF3C7" stroke="#B45309" strokeWidth="1.2" />
+          {/* Tight Zig-Zag Lacing Cords */}
+          <path d="M-28 -14 L28 -14 M-28 14 L28 14" stroke="#FEF08A" strokeWidth="1" opacity="0.85" />
+          {/* Sacred Mauli Red-Gold Tie Knot at Center */}
+          <rect x="-5.5" y="-8" width="11" height="16" rx="3" fill="#DC2626" stroke="#FBBF24" strokeWidth="1.4" />
+          {/* Hanging Taut Knotted Striker Cords */}
+          <line x1="0" y1="6" x2="-14" y2="26" stroke="#FDE68A" strokeWidth="1.4" />
+          <circle cx="-14" cy="26" r="3" fill="#FBBF24" />
+          <line x1="0" y1="6" x2="14" y2="26" stroke="#FDE68A" strokeWidth="1.4" />
+          <circle cx="14" cy="26" r="3" fill="#FBBF24" />
         </g>
-        {/* Sacred Tripundra Marks */}
-        <path d="M52 200 H68 M52 207 H68 M52 214 H68" stroke="#E2E8F0" strokeWidth="2" strokeLinecap="round" opacity="0.7" />
-        <circle cx="60" cy="207" r="2.5" fill="#F97316" />
+
+        {/* Clean Subtle Tripundra on Lower Shaft */}
+        <path d="M70 218 H90 M70 225 H90 M70 232 H90" stroke="#F8FAFC" strokeWidth="2.2" strokeLinecap="round" opacity="0.75" />
+        <circle cx="80" cy="225" r="2.8" fill="#EF4444" />
       </svg>
 
-      {/* Subtle Rising Sacred Stardust */}
-      {[12, 26, 44, 62, 78, 90].map((left, i) => (
+      {/* Calm Rising Sacred Stardust */}
+      {[12, 28, 48, 66, 84].map((left, i) => (
         <span
           key={i}
-          className="absolute bottom-0 w-1.5 h-1.5 rounded-full bg-cyan-200/80"
+          className="absolute bottom-0 w-1.5 h-1.5 rounded-full bg-cyan-200/75"
           style={{
             left: `${left}%`,
-            animation: `festFloatUp ${9 + i * 1.4}s linear ${-i * 1.8}s infinite`,
+            animation: `festFloatUp ${10 + i * 1.4}s linear ${-i * 2}s infinite`,
           }}
         />
       ))}

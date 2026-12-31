@@ -51,6 +51,7 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
   return (
     <div className={`min-h-[100dvh] w-full flex justify-center items-stretch sm:items-center p-0 sm:py-6 transition-colors duration-500 ${theme.outerBg}`}>
       <div
+        data-festive-dark={theme.isDarkTheme && !dark ? 'true' : undefined}
         className={`w-full sm:max-w-[420px] min-h-[100dvh] sm:min-h-[840px] sm:max-h-[880px] sm:rounded-[36px] overflow-hidden flex flex-col relative sm:shadow-2xl transition-all duration-500 ${
           dark ? theme.containerDarkBg : theme.containerLightBg
         } ${className}`}

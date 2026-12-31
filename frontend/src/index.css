@@ -167,3 +167,65 @@
   0%, 100% { transform: rotate(18deg); opacity: 0.3; }
   50% { transform: rotate(-22deg); opacity: 0.55; }
 }
+
+/* ===== Dark Festive Theme Contrast Fix (ALL pages outside white/light cards) ===== */
+[data-festive-dark="true"] .text-\[\#1E1B4B\],
+[data-festive-dark="true"] .text-indigo-950,
+[data-festive-dark="true"] .text-purple-950,
+[data-festive-dark="true"] .text-purple-900,
+[data-festive-dark="true"] .text-slate-900,
+[data-festive-dark="true"] .text-slate-800 {
+  color: #F8FAFC;
+}
+
+[data-festive-dark="true"] .text-slate-700,
+[data-festive-dark="true"] .text-purple-900\/70,
+[data-festive-dark="true"] .text-purple-800 {
+  color: #E2E8F0;
+}
+
+[data-festive-dark="true"] .text-slate-600,
+[data-festive-dark="true"] .text-slate-500 {
+  color: #CBD5E1;
+}
+
+/* Preserve crisp dark text INSIDE white / solid light cards, inputs & buttons */
+[data-festive-dark="true"] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-slate-50, .bg-slate-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-rose-50, .bg-emerald-50) :is(.text-\[\#1E1B4B\], .text-indigo-950, .text-purple-950),
+[data-festive-dark="true"] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-slate-50, .bg-slate-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-rose-50, .bg-emerald-50):is(.text-\[\#1E1B4B\], .text-indigo-950, .text-purple-950) {
+  color: #1E1B4B;
+}
+
+[data-festive-dark="true"] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-slate-50, .bg-slate-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-rose-50, .bg-emerald-50) .text-purple-900,
+[data-festive-dark="true"] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-slate-50, .bg-slate-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-rose-50, .bg-emerald-50).text-purple-900 {
+  color: #581C87;
+}
+
+[data-festive-dark="true"] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-slate-50, .bg-slate-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-rose-50, .bg-emerald-50) .text-slate-900,
+[data-festive-dark="true"] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-slate-50, .bg-slate-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-rose-50, .bg-emerald-50).text-slate-900 {
+  color: #0F172A;
+}
+
+[data-festive-dark="true"] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-slate-50, .bg-slate-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-rose-50, .bg-emerald-50) .text-slate-800,
+[data-festive-dark="true"] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-slate-50, .bg-slate-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-rose-50, .bg-emerald-50).text-slate-800 {
+  color: #1E293B;
+}
+
+[data-festive-dark="true"] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-slate-50, .bg-slate-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-rose-50, .bg-emerald-50) .text-slate-700,
+[data-festive-dark="true"] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-slate-50, .bg-slate-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-rose-50, .bg-emerald-50).text-slate-700 {
+  color: #334155;
+}
+
+[data-festive-dark="true"] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-slate-50, .bg-slate-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-rose-50, .bg-emerald-50) .text-slate-600,
+[data-festive-dark="true"] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-slate-50, .bg-slate-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-rose-50, .bg-emerald-50).text-slate-600 {
+  color: #475569;
+}
+
+[data-festive-dark="true"] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-slate-50, .bg-slate-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-rose-50, .bg-emerald-50) .text-slate-500,
+[data-festive-dark="true"] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-slate-50, .bg-slate-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-rose-50, .bg-emerald-50).text-slate-500 {
+  color: #64748B;
+}
+
+[data-festive-dark="true"] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-slate-50, .bg-slate-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-rose-50, .bg-emerald-50) .text-purple-800,
+[data-festive-dark="true"] :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-slate-50, .bg-slate-100, .bg-purple-50, .bg-purple-100, .bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-rose-50, .bg-emerald-50).text-purple-800 {
+  color: #6B21A8;
+}
