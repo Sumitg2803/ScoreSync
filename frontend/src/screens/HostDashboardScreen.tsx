@@ -10,12 +10,10 @@ import { TransferHostModal } from '../components/TransferHostModal';
 import { CompleteGameModal } from '../components/CompleteGameModal';
 import { HostSettingsModal } from '../components/HostSettingsModal';
 import { ToastContainer } from '../components/ToastContainer';
-import { SoundToggleButton } from '../components/SoundToggleButton';
 import { ConnectionSignalBadge } from '../components/ConnectionSignalBadge';
 import { soundEffects } from '../utils/soundEffects';
 import { FloatingReactionsCanvas, EmojiReactionDock } from '../components/EmojiReactions';
 import { GameTimerBadge } from '../components/GameTimerBadge';
-import { RoundInfoButton } from '../components/RoundInfoButton';
 import { PlayerRoundEvaluationPanel } from '../components/PlayerRoundEvaluationPanel';
 import { RoundSparkleOverlay } from '../components/RoundSparkleOverlay';
 import { EditDisputeOverlay } from '../components/EditDisputeOverlay';
@@ -161,83 +159,79 @@ export const HostDashboardScreen: React.FC = () => {
   return (
     <MobileContainer dark>
       <ToastContainer toasts={toasts} />
-      <div className="flex-1 flex flex-col justify-between p-6 pt-8 pb-8 relative">
-        {/* Top Live Bar & Corner Game ID */}
+      <div className="flex-1 flex flex-col justify-between p-4 sm:p-6 pt-6 sm:pt-8 pb-8 relative">
+        {/* Top Live Bar (Left -> Right: Settings, Timer, QR Icon, Eye, Signal, Exit) */}
         <div>
-          <div className="flex items-center justify-between mb-5 gap-2">
-            {/* Title with live pulsating indicator */}
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-              <span className="text-sm font-bold text-white tracking-wide truncate">
-                {gameTitle}
-              </span>
-            </div>
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 w-full min-w-0 mb-3">
+            {/* 1. Host Settings Button (⚙️) */}
+            <button
+              onClick={() => setIsSettingsModalOpen(true)}
+              className="p-1.5 rounded-xl bg-slate-800/90 border border-slate-700/80 text-slate-300 hover:text-white hover:bg-slate-700 transition cursor-pointer shrink-0"
+              title="Room Settings, Round Timer, Sound & Pause"
+              aria-label="Room Settings"
+            >
+              <Settings className="w-4 h-4 text-indigo-400" />
+            </button>
 
-            {/* Right Action Chips */}
-            <div className="flex items-center gap-1.5 shrink-0">
-              <GameTimerBadge
-                startedAt={currentGame?.started_at}
-                isPaused={currentGame?.is_paused}
-                pausedAt={currentGame?.paused_at}
-                totalPausedSeconds={currentGame?.total_paused_seconds}
-                dark
-              />
-              <RoundInfoButton dark />
+            {/* 2. Total Match Timer */}
+            <GameTimerBadge
+              startedAt={currentGame?.started_at}
+              isPaused={currentGame?.is_paused}
+              pausedAt={currentGame?.paused_at}
+              totalPausedSeconds={currentGame?.total_paused_seconds}
+              dark
+            />
 
-              {/* Corner Game ID & QR button (Locked when both restricted) */}
-              {isRoomLocked ? (
-                <div
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-800/80 border border-amber-500/40 text-amber-300 text-xs font-bold"
-                  title="Room Locked - New entries blocked"
-                >
-                  <Lock className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Locked</span>
-                </div>
-              ) : (
-                <button
-                  onClick={() => setIsQrModalOpen(true)}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-800/90 border border-slate-700/80 text-slate-300 text-xs font-bold hover:bg-slate-700 transition cursor-pointer"
-                  title="Show QR Code"
-                >
-                  <span>{gameId}</span>
-                  <QrCode className="w-3.5 h-3.5 text-indigo-400" />
-                </button>
-              )}
-
-              {/* Sound FX Mute Toggle & Signal Badge */}
-              <ConnectionSignalBadge dark />
-              <SoundToggleButton dark />
-
-              {/* Host Settings Button (⚙️) */}
-              <button
-                onClick={() => setIsSettingsModalOpen(true)}
-                className="p-1.5 rounded-xl bg-slate-800/90 border border-slate-700/80 text-slate-300 hover:text-white hover:bg-slate-700 transition cursor-pointer"
-                title="Room Privacy & Admission Settings"
+            {/* 3. Room Entry Code Icon (QR Icon Only, or Lock Icon if locked) */}
+            {isRoomLocked ? (
+              <div
+                className="flex items-center justify-center p-1.5 rounded-xl bg-slate-800/80 border border-amber-500/40 text-amber-300 shrink-0"
+                title="Room Locked - New entries blocked"
               >
-                <Settings className="w-4 h-4 text-indigo-400" />
-              </button>
-
-              {/* Live Eye Counter (Only shown when viewers are watching) */}
-              {spectatorCount > 0 && (
-                <div
-                  className="flex items-center gap-1 px-2 py-1 rounded-xl bg-slate-800/90 border border-slate-700/80 text-indigo-300 text-xs font-bold"
-                  title="Live Viewers"
-                >
-                  <Eye className="w-3.5 h-3.5 text-indigo-400 stroke-[2.5]" />
-                  <span>{spectatorCount}</span>
-                </div>
-              )}
-
-              {/* Host Exit Button */}
+                <Lock className="w-4 h-4 text-amber-400" />
+              </div>
+            ) : (
               <button
-                onClick={handleOpenTransferModal}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-950/60 border border-rose-800/60 text-rose-300 text-xs font-bold hover:bg-rose-900/60 transition cursor-pointer"
-                title="Transfer Host & Exit"
+                onClick={() => setIsQrModalOpen(true)}
+                className="flex items-center justify-center p-1.5 rounded-xl bg-slate-800/90 border border-slate-700/80 text-slate-300 hover:bg-slate-700 transition cursor-pointer shrink-0"
+                title={`Room Code: ${gameId} (Tap for QR)`}
+                aria-label="Show Room Code and QR"
               >
-                <LogOut className="w-3 h-3 text-rose-400" />
-                <span>Exit</span>
+                <QrCode className="w-4 h-4 text-indigo-400" />
               </button>
-            </div>
+            )}
+
+            {/* 4. Live Eye Counter (Only shown when viewers are watching) */}
+            {spectatorCount > 0 && (
+              <div
+                className="flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-xl bg-slate-800/90 border border-slate-700/80 text-indigo-300 text-[11px] font-bold shrink-0"
+                title="Live Viewers"
+              >
+                <Eye className="w-3.5 h-3.5 text-indigo-400 stroke-[2.5]" />
+                <span>{spectatorCount}</span>
+              </div>
+            )}
+
+            {/* 5. Network Signal Badge */}
+            <ConnectionSignalBadge dark />
+
+            {/* 6. Host Exit Button */}
+            <button
+              onClick={handleOpenTransferModal}
+              className="flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-xl bg-rose-950/60 border border-rose-800/60 text-rose-300 text-[11px] sm:text-xs font-bold hover:bg-rose-900/60 transition cursor-pointer shrink-0"
+              title="Transfer Host & Exit"
+            >
+              <LogOut className="w-3 h-3 text-rose-400" />
+              <span>Exit</span>
+            </button>
+          </div>
+
+          {/* Room Title placed prominently below top nav bar */}
+          <div className="flex items-center justify-center gap-2 mb-4 px-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+            <h1 className="text-base sm:text-lg font-extrabold text-white tracking-wide truncate text-center">
+              {gameTitle}
+            </h1>
           </div>
 
           {/* Paused Banner */}

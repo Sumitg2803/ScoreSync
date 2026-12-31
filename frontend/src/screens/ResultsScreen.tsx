@@ -110,24 +110,26 @@ export const ResultsScreen: React.FC = () => {
       <div className="flex-1 flex flex-col justify-between p-5 pt-6 pb-6 text-center relative overflow-hidden">
         {/* Scrollable Main Content */}
         <div className="flex-1 overflow-y-auto pr-0.5 space-y-3">
-          {/* Top Floating Action Bar: Room Title, Signal, Sound Mute & Eye Counter */}
-          <div className="flex items-center justify-between gap-1.5 mb-1">
-            <span className="text-xs font-black text-[#1E1B4B] truncate">
+          {/* Top Floating Action Bar: Signal, Sound Mute & Eye Counter */}
+          <div className="flex items-center justify-end gap-1.5 mb-1">
+            <ConnectionSignalBadge />
+            <SoundToggleButton />
+            {spectatorCount > 0 && (
+              <div
+                className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white shadow-xs border border-slate-200/80 text-slate-700 text-xs font-bold"
+                title="Live Viewers"
+              >
+                <Eye className="w-3.5 h-3.5 text-indigo-600 stroke-[2.5]" />
+                <span>{spectatorCount}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Room Title placed prominently below top bar */}
+          <div className="text-center">
+            <h2 className="text-lg font-black text-[#1E1B4B] truncate">
               {currentGame?.name || 'Final Results'}
-            </span>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <ConnectionSignalBadge />
-              <SoundToggleButton />
-              {spectatorCount > 0 && (
-                <div
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white shadow-xs border border-slate-200/80 text-slate-700 text-xs font-bold"
-                  title="Live Viewers"
-                >
-                  <Eye className="w-3.5 h-3.5 text-indigo-600 stroke-[2.5]" />
-                  <span>{spectatorCount}</span>
-                </div>
-              )}
-            </div>
+            </h2>
           </div>
 
           {/* Celebration Header */}

@@ -61,7 +61,7 @@ export const GameTimerBadge: React.FC<GameTimerBadgeProps> = ({
 
   return (
     <div
-      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black tabular-nums border ${
+      className={`inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded-xl text-[10px] sm:text-[11px] font-black tabular-nums border shrink-0 ${
         isPaused
           ? dark
             ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'

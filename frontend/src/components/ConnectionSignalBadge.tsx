@@ -40,11 +40,11 @@ export const ConnectionSignalBadge: React.FC<ConnectionSignalBadgeProps> = ({ da
   const inactiveColor = dark ? 'bg-slate-700' : 'bg-slate-300';
 
   return (
-    <div className="relative">
+    <div className="relative shrink-0">
       <button
         type="button"
         onClick={() => setShowInfo((v) => !v)}
-        className={`flex items-center gap-1 px-2 py-1 rounded-xl border text-[10px] font-black transition cursor-pointer ${containerClass}`}
+        className={`flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-xl border text-[10px] font-black transition cursor-pointer ${containerClass}`}
         title={label}
         aria-label={`Network: ${label}`}
       >

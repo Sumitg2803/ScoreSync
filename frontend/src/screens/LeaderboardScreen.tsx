@@ -6,7 +6,6 @@ import { TrophyIllustration } from '../components/Illustrations';
 import { GameCodeModal } from '../components/GameCodeModal';
 import { ExitConfirmModal } from '../components/ExitConfirmModal';
 import { ToastContainer } from '../components/ToastContainer';
-import { SoundToggleButton } from '../components/SoundToggleButton';
 import { ConnectionSignalBadge } from '../components/ConnectionSignalBadge';
 import { soundEffects } from '../utils/soundEffects';
 import { FloatingReactionsCanvas, EmojiReactionDock } from '../components/EmojiReactions';
@@ -16,7 +15,7 @@ import { PlayerScoreDrawer } from '../components/PlayerScoreDrawer';
 import { EditDisputeOverlay } from '../components/EditDisputeOverlay';
 import { HostChallengeOverlay } from '../components/HostChallengeOverlay';
 import { RoundSparkleOverlay } from '../components/RoundSparkleOverlay';
-import { ArrowLeft, Crown, BarChart3, QrCode, LogOut, Eye, Lock } from 'lucide-react';
+import { Crown, BarChart3, QrCode, LogOut, Eye, Lock } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 export const LeaderboardScreen: React.FC = () => {
@@ -87,47 +86,55 @@ export const LeaderboardScreen: React.FC = () => {
         <ToastContainer toasts={toasts} />
         <div className="flex-1 flex flex-col justify-between p-6 pt-10 pb-8 relative">
           {/* Top Status & Controls */}
-          <div className="flex items-center justify-between">
+          {/* Audience Holding Top Bar (Left -> Right: i, Timer, QR Icon, Eye, Signal, Exit) */}
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 w-full min-w-0">
+            <RoundInfoButton />
+
+            <GameTimerBadge
+              startedAt={currentGame?.started_at}
+              isPaused={currentGame?.is_paused}
+              pausedAt={currentGame?.paused_at}
+              totalPausedSeconds={currentGame?.total_paused_seconds}
+            />
+
             {isRoomLocked ? (
               <div
-                className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold"
+                className="flex items-center justify-center p-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 shrink-0"
                 title="Room Locked - New entries closed"
               >
-                <Lock className="w-3.5 h-3.5 text-amber-600" />
-                <span>Room Locked</span>
+                <Lock className="w-4 h-4 text-amber-600" />
               </div>
             ) : (
               <button
                 onClick={() => setIsQrModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white shadow-xs border border-slate-200/80 text-slate-700 text-xs font-bold hover:bg-slate-50 transition cursor-pointer"
+                className="flex items-center justify-center p-1.5 rounded-xl bg-white shadow-xs border border-slate-200/80 text-slate-700 hover:bg-slate-50 transition cursor-pointer shrink-0"
+                title={`Room Code: ${gameId} (Tap for QR)`}
+                aria-label="Show Room Code and QR"
               >
-                <span>{gameId}</span>
-                <QrCode className="w-3.5 h-3.5 text-indigo-600" />
+                <QrCode className="w-4 h-4 text-indigo-600" />
               </button>
             )}
 
-            <div className="flex items-center gap-1.5">
-              <ConnectionSignalBadge />
-              <SoundToggleButton />
-              {spectatorCount > 0 && (
-                <div
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white shadow-xs border border-slate-200/80 text-slate-700 text-xs font-bold"
-                  title="Live Viewers"
-                >
-                  <Eye className="w-3.5 h-3.5 text-indigo-600 stroke-[2.5]" />
-                  <span>{spectatorCount}</span>
-                </div>
-              )}
-
-              <button
-                onClick={() => setIsExitModalOpen(true)}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-xs font-bold hover:bg-rose-100 transition cursor-pointer"
-                title="Exit Spectator Mode"
+            {spectatorCount > 0 && (
+              <div
+                className="flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-xl bg-white shadow-xs border border-slate-200/80 text-indigo-600 text-[11px] font-bold shrink-0"
+                title="Live Viewers"
               >
-                <LogOut className="w-3 h-3" />
-                <span>Exit</span>
-              </button>
-            </div>
+                <Eye className="w-3.5 h-3.5 text-indigo-600 stroke-[2.5]" />
+                <span>{spectatorCount}</span>
+              </div>
+            )}
+
+            <ConnectionSignalBadge />
+
+            <button
+              onClick={() => setIsExitModalOpen(true)}
+              className="flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-[11px] sm:text-xs font-bold hover:bg-rose-100 transition cursor-pointer shrink-0"
+              title="Exit Spectator Mode"
+            >
+              <LogOut className="w-3 h-3" />
+              <span>Exit</span>
+            </button>
           </div>
 
           {/* Center Hero with Trophy, ScoreSync, and holding message */}
@@ -211,76 +218,63 @@ export const LeaderboardScreen: React.FC = () => {
   return (
     <MobileContainer>
       <ToastContainer toasts={toasts} />
-      <div className="flex-1 flex flex-col justify-between p-6 pt-6 pb-8">
-        {/* Top Header with Back, Corner Game ID + QR, Eye counter, and Exit button */}
+      <div className="flex-1 flex flex-col justify-between p-4 sm:p-6 pt-6 pb-8">
+        {/* Top Header (Left -> Right: i, Timer, QR Icon, Eye, Signal, Exit) */}
         <div>
-          <div className="flex items-center justify-between mb-2">
-            <button
-              onClick={() => {
-                if (isSpectator) {
-                  setIsExitModalOpen(true);
-                } else {
-                  navigate('/');
-                }
-              }}
-              className="p-2 -ml-2 rounded-xl text-slate-700 hover:bg-white/60 transition cursor-pointer"
-            >
-              <ArrowLeft className="w-5 h-5 stroke-[2.5]" />
-            </button>
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 w-full min-w-0 mb-2.5">
+            {/* 1. Info Button (i) */}
+            <RoundInfoButton />
 
-            <div className="flex items-center gap-1.5">
-              <GameTimerBadge
-                startedAt={currentGame?.started_at}
-                isPaused={currentGame?.is_paused}
-                pausedAt={currentGame?.paused_at}
-                totalPausedSeconds={currentGame?.total_paused_seconds}
-              />
-              <RoundInfoButton />
+            {/* 2. Total Match Timer */}
+            <GameTimerBadge
+              startedAt={currentGame?.started_at}
+              isPaused={currentGame?.is_paused}
+              pausedAt={currentGame?.paused_at}
+              totalPausedSeconds={currentGame?.total_paused_seconds}
+            />
 
-              {/* Corner Game ID & QR button (Locked when both restricted) */}
-              {isRoomLocked ? (
-                <div
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold"
-                  title="Room Locked - New entries closed"
-                >
-                  <Lock className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Locked</span>
-                </div>
-              ) : (
-                <button
-                  onClick={() => setIsQrModalOpen(true)}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white shadow-xs border border-slate-200/80 text-slate-700 text-xs font-bold hover:bg-slate-50 transition cursor-pointer"
-                >
-                  <span>{gameId}</span>
-                  <QrCode className="w-3.5 h-3.5 text-indigo-600" />
-                </button>
-              )}
-
-              {/* Live Eye Counter (Only shown when viewers are watching) */}
-              {spectatorCount > 0 && (
-                <div
-                  className="flex items-center gap-1 px-2 py-1 rounded-xl bg-white shadow-xs border border-slate-200/80 text-indigo-600 text-xs font-bold"
-                  title="Live Viewers"
-                >
-                  <Eye className="w-3.5 h-3.5 text-indigo-600 stroke-[2.5]" />
-                  <span>{spectatorCount}</span>
-                </div>
-              )}
-
-              {/* Network Signal & Sound FX Mute Toggle */}
-              <ConnectionSignalBadge />
-              <SoundToggleButton />
-
-              {/* Exit Game Button */}
-              <button
-                onClick={() => setIsExitModalOpen(true)}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-xs font-bold hover:bg-rose-100 transition cursor-pointer"
-                title={isSpectator ? 'Exit Spectator Mode' : 'Exit Game'}
+            {/* 3. Room Entry Code Icon (QR Icon Only, or Lock Icon if locked) */}
+            {isRoomLocked ? (
+              <div
+                className="flex items-center justify-center p-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 shrink-0"
+                title="Room Locked - New entries closed"
               >
-                <LogOut className="w-3 h-3" />
-                <span>Exit</span>
+                <Lock className="w-4 h-4 text-amber-600" />
+              </div>
+            ) : (
+              <button
+                onClick={() => setIsQrModalOpen(true)}
+                className="flex items-center justify-center p-1.5 rounded-xl bg-white shadow-xs border border-slate-200/80 text-slate-700 hover:bg-slate-50 transition cursor-pointer shrink-0"
+                title={`Room Code: ${gameId} (Tap for QR)`}
+                aria-label="Show Room Code and QR"
+              >
+                <QrCode className="w-4 h-4 text-indigo-600" />
               </button>
-            </div>
+            )}
+
+            {/* 4. Live Eye Counter (Only shown when viewers are watching) */}
+            {spectatorCount > 0 && (
+              <div
+                className="flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-xl bg-white shadow-xs border border-slate-200/80 text-indigo-600 text-[11px] font-bold shrink-0"
+                title="Live Viewers"
+              >
+                <Eye className="w-3.5 h-3.5 text-indigo-600 stroke-[2.5]" />
+                <span>{spectatorCount}</span>
+              </div>
+            )}
+
+            {/* 5. Network Signal Badge */}
+            <ConnectionSignalBadge />
+
+            {/* 6. Exit Game Button */}
+            <button
+              onClick={() => setIsExitModalOpen(true)}
+              className="flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-[11px] sm:text-xs font-bold hover:bg-rose-100 transition cursor-pointer shrink-0"
+              title={isSpectator ? 'Exit Spectator Mode' : 'Exit Game'}
+            >
+              <LogOut className="w-3 h-3" />
+              <span>Exit</span>
+            </button>
           </div>
 
           <div className="text-center mt-0 mb-3">
