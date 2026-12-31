@@ -151,7 +151,7 @@ class ConnectionManager:
         total_devices = sum(len(ws_list) for ws_list in self.active_rooms.values())
         active_rooms_conn = len([r for r, conns in self.active_rooms.items() if conns])
         live_cutoff = (datetime.utcnow() - timedelta(seconds=35)).isoformat()
-        live_visitors = await db.site_visits.count_documents({
+        live_visitors = await db.live_presence.count_documents({
             "is_live": True,
             "last_seen_at": {"$gte": live_cutoff}
         })
@@ -2570,12 +2570,13 @@ async def get_system_metrics():
     total_connected_devices = sum(len(conns) for conns in manager.active_rooms.values())
     active_rooms_count = len(manager.active_rooms)
 
-    # 3b. Live qualified website visitors (>10s active, heartbeat within last 35s)
+    # 3b. Live website visitors (even 1s on site, heartbeat within last 35s)
     live_cutoff = (datetime.utcnow() - timedelta(seconds=35)).isoformat()
-    live_visitors_count = await db.site_visits.count_documents({
+    live_visitors_count = await db.live_presence.count_documents({
         "is_live": True,
         "last_seen_at": {"$gte": live_cutoff}
     })
+    testing_mode_enabled = await _is_testing_mode(db)
 
     # 4. Total games and feedbacks in DB
     total_games_count = await db.games.count_documents({})
@@ -2598,6 +2599,7 @@ async def get_system_metrics():
         "live": {
             "connected_devices": total_connected_devices,
             "live_visitors": live_visitors_count,
+            "testing_mode": testing_mode_enabled,
             "active_rooms_with_connections": active_rooms_count,
             "active_db_games": active_db_games,
             "total_games_all_time": total_games_count
@@ -2693,19 +2695,50 @@ async def verify_tip_payment(req: VerifyTipPaymentRequest):
     return {"verified": True}
 
 
-# ----------------- Website Visit Tracking (>10s Active Engagement) -----------------
+# ----------------- Website Visit Tracking (1s Live Presence + >10s History) -----------------
+
+async def _is_testing_mode(db) -> bool:
+    doc = await db.system_config.find_one({"id": "testing_mode"})
+    return bool(doc and doc.get("enabled", False))
 
 class SiteVisitRequest(BaseModel):
     session_id: str
 
-@app.post("/api/analytics/visit")
-async def record_site_visit(req: SiteVisitRequest):
-    """Records a qualified website visit once a visitor spends >10s actively on the site."""
+class TestingModeRequest(BaseModel):
+    enabled: bool
+
+@app.post("/api/analytics/visit/ping")
+async def ping_live_presence(req: SiteVisitRequest):
+    """Marks a device live on Website Visits Live immediately (even 1s)."""
     sid = (req.session_id or "").strip()[:80]
     if not sid:
         raise HTTPException(status_code=400, detail="session_id required")
     db = get_database()
     now_iso = datetime.utcnow().isoformat()
+    await db.live_presence.update_one(
+        {"session_id": sid},
+        {"$set": {"session_id": sid, "last_seen_at": now_iso, "is_live": True}},
+        upsert=True,
+    )
+    asyncio.create_task(manager.broadcast_admin_live_snapshot())
+    return {"ok": True}
+
+@app.post("/api/analytics/visit")
+async def record_site_visit(req: SiteVisitRequest):
+    """Records a qualified website visit in History once a visitor spends >10s actively (skipped in Testing Mode)."""
+    sid = (req.session_id or "").strip()[:80]
+    if not sid:
+        raise HTTPException(status_code=400, detail="session_id required")
+    db = get_database()
+    now_iso = datetime.utcnow().isoformat()
+    await db.live_presence.update_one(
+        {"session_id": sid},
+        {"$set": {"session_id": sid, "last_seen_at": now_iso, "is_live": True}},
+        upsert=True,
+    )
+    if await _is_testing_mode(db):
+        return {"ok": True, "skipped": "testing_mode"}
+
     await db.site_visits.update_one(
         {"session_id": sid},
         {
@@ -2719,15 +2752,16 @@ async def record_site_visit(req: SiteVisitRequest):
 
 @app.post("/api/analytics/visit/heartbeat")
 async def heartbeat_site_visit(req: SiteVisitRequest):
-    """Keeps a qualified visitor marked live while their tab remains open and visible."""
+    """Keeps a visitor marked live while their tab remains open and visible."""
     sid = (req.session_id or "").strip()[:80]
     if not sid:
         return {"ok": False}
     db = get_database()
     now_iso = datetime.utcnow().isoformat()
-    await db.site_visits.update_one(
+    await db.live_presence.update_one(
         {"session_id": sid},
-        {"$set": {"last_seen_at": now_iso, "is_live": True}},
+        {"$set": {"session_id": sid, "last_seen_at": now_iso, "is_live": True}},
+        upsert=True,
     )
     return {"ok": True}
 
@@ -2738,12 +2772,41 @@ async def leave_site_visit(req: SiteVisitRequest):
     if not sid:
         return {"ok": False}
     db = get_database()
+    await db.live_presence.update_one(
+        {"session_id": sid},
+        {"$set": {"is_live": False}},
+    )
     await db.site_visits.update_one(
         {"session_id": sid},
         {"$set": {"is_live": False}},
     )
     asyncio.create_task(manager.broadcast_admin_live_snapshot())
     return {"ok": True}
+
+@app.get("/api/admin/testing-mode", dependencies=[Depends(verify_admin)])
+async def get_testing_mode():
+    db = get_database()
+    return {"enabled": await _is_testing_mode(db)}
+
+@app.post("/api/admin/testing-mode", dependencies=[Depends(verify_admin)])
+async def set_testing_mode(req: TestingModeRequest, request: Request):
+    db = get_database()
+    now_iso = datetime.utcnow().isoformat()
+    await db.system_config.update_one(
+        {"id": "testing_mode"},
+        {"$set": {"id": "testing_mode", "enabled": req.enabled, "updated_at": now_iso}},
+        upsert=True,
+    )
+    client_ip = request.client.host if request.client else "unknown"
+    await db.admin_audit_logs.insert_one({
+        "id": secrets.token_hex(6),
+        "action": "testing_mode_toggled",
+        "details": {"enabled": req.enabled},
+        "ip_address": client_ip,
+        "timestamp": now_iso,
+    })
+    asyncio.create_task(manager.broadcast_admin_live_snapshot())
+    return {"enabled": req.enabled}
 
 
 # ----------------- Admin Analytics (1h, 1w, 1m, 1y, All) -----------------
@@ -3107,6 +3170,7 @@ async def purge_storage(req: PurgeStorageRequest, request: Request):
         res_games = await db.games.delete_many({})
         res_hist = await db.match_history.delete_many({})
         res_visits = await db.site_visits.delete_many({})
+        await db.live_presence.delete_many({})
         deleted_count = res_games.deleted_count + res_hist.deleted_count + res_visits.deleted_count
         asyncio.create_task(manager.broadcast_admin_live_snapshot())
     else:

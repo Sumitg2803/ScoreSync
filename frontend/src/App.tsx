@@ -47,13 +47,13 @@ function useWebsiteVisitTracker() {
       }, 15000);
     };
 
-    if (qualified) {
-      // Tab refreshed after already qualifying: keep live status active
-      sendJson('/api/analytics/visit/heartbeat');
-      startHeartbeat();
+    // Immediately mark device live (even 1s) & start 15s presence heartbeat
+    if (document.visibilityState === 'visible') {
+      sendJson('/api/analytics/visit/ping');
     }
+    startHeartbeat();
 
-    // Count only visible foreground time towards the 10-second threshold
+    // Count only visible foreground time towards the 10-second History threshold
     const checkTimer = setInterval(() => {
       const now = Date.now();
       const delta = now - lastTick;
@@ -66,13 +66,11 @@ function useWebsiteVisitTracker() {
           qualified = true;
           sessionStorage.setItem(QUALIFIED_KEY, '1');
           sendJson('/api/analytics/visit');
-          startHeartbeat();
         }
       }
     }, 1000);
 
     const handleLeave = () => {
-      if (!qualified) return;
       try {
         const blob = new Blob([JSON.stringify({ session_id: sid })], { type: 'application/json' });
         navigator.sendBeacon(`${API_BASE}/api/analytics/visit/leave`, blob);
