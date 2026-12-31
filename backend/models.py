@@ -47,6 +47,7 @@ class GameModel(BaseModel):
     score_entry_mode: ScoreEntryMode = "host"
     round_time_limit: int = 60  # seconds for player score entry
     penalty_voting_open: bool = False
+    is_test: bool = False
     status: GameStatus = "waiting"
     created_at: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
     started_at: Optional[str] = None  # UTC ISO timestamp when game actually started

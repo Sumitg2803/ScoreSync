@@ -259,6 +259,9 @@ async def _archive_game_for_analytics(db, game: dict):
     """Preserve lightweight match summary in db.match_history so Platform Analytics & Game History never disappear when expired rooms are cleaned up."""
     if not game or not game.get("id"):
         return
+    # Never archive games created during Testing Mode
+    if game.get("is_test"):
+        return
     # Skip empty waiting rooms that were never started and have 0 rounds
     if game.get("status") == "waiting" and not game.get("rounds"):
         return
@@ -355,6 +358,7 @@ async def create_game(req: CreateGameRequest):
 
     host_id = f"host_{secrets.token_hex(4)}"
     host_token = secrets.token_hex(16)
+    is_test_game = await _is_testing_mode(db)
     
     host_player = PlayerModel(
         id=host_id,
@@ -370,6 +374,7 @@ async def create_game(req: CreateGameRequest):
         scoring_rule=req.scoring_rule,
         score_entry_mode=req.score_entry_mode,
         round_time_limit=max(10, min(600, int(req.round_time_limit or 60))),
+        is_test=is_test_game,
         status="waiting",
         players=[host_player],
         rounds=[],
@@ -2904,10 +2909,16 @@ async def get_analytics(
         start_time = datetime(2020, 1, 1)
 
     start_iso = start_time.isoformat()
-    live_cursor = db.games.find({"created_at": {"$gte": start_iso}}).sort("created_at", 1)
+    live_cursor = db.games.find({
+        "created_at": {"$gte": start_iso},
+        "$or": [
+            {"is_test": {"$ne": True}},
+            {"status": {"$in": ["waiting", "in_progress"]}},
+        ],
+    }).sort("created_at", 1)
     live_games = await live_cursor.to_list(length=1000)
 
-    history_cursor = db.match_history.find({"created_at": {"$gte": start_iso}}).sort("created_at", 1)
+    history_cursor = db.match_history.find({"created_at": {"$gte": start_iso}, "is_test": {"$ne": True}}).sort("created_at", 1)
     archived_games = await history_cursor.to_list(length=5000)
 
     # Merge archived + live games (live db.games overrides archived summary if still present)
@@ -3011,8 +3022,8 @@ async def get_analytics(
 async def get_games_history():
     """Returns persistent match history table + summary stats from MongoDB."""
     db = get_database()
-    archived = await db.match_history.find({}, {"_id": 0}).sort("started_at", -1).to_list(length=300)
-    live_games = await db.games.find({"status": {"$in": ["in_progress", "completed"]}}, {"_id": 0}).to_list(length=200)
+    archived = await db.match_history.find({"is_test": {"$ne": True}}, {"_id": 0}).sort("started_at", -1).to_list(length=300)
+    live_games = await db.games.find({"status": {"$in": ["in_progress", "completed"]}, "is_test": {"$ne": True}}, {"_id": 0}).to_list(length=200)
 
     merged: Dict[str, dict] = {}
     for g in archived:
@@ -3141,6 +3152,33 @@ async def admin_terminate_game(game_id: str, request: Request):
         "timestamp": datetime.utcnow().isoformat()
     })
     return {"status": "terminated", "game_id": g_id}
+
+
+@app.delete("/api/admin/games/history/{game_id}", dependencies=[Depends(verify_admin)])
+async def delete_game_history_item(game_id: str, request: Request):
+    """Delete an individual match record from Active Game History."""
+    db = get_database()
+    g_id = game_id.upper()
+    res_hist = await db.match_history.delete_one({"id": g_id})
+    res_game = await db.games.delete_one({"id": g_id, "status": "completed"})
+
+    if res_hist.deleted_count == 0 and res_game.deleted_count == 0:
+        existing_live = await db.games.find_one({"id": g_id})
+        if not existing_live:
+            raise HTTPException(status_code=404, detail="Match history record not found")
+        await db.games.delete_one({"id": g_id})
+        await manager.broadcast_game_update(g_id, "GAME_TERMINATED", {"id": g_id})
+        await manager.close_room(g_id)
+
+    client_ip = request.client.host if request.client else "unknown"
+    await db.admin_audit_logs.insert_one({
+        "id": secrets.token_hex(6),
+        "action": "game_history_deleted",
+        "details": {"game_id": g_id},
+        "ip_address": client_ip,
+        "timestamp": datetime.utcnow().isoformat()
+    })
+    return {"status": "deleted", "game_id": g_id}
 
 
 @app.post("/api/admin/games/{game_id}/broadcast", dependencies=[Depends(verify_admin)])
