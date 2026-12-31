@@ -133,6 +133,10 @@ class EditDisputeVoteRequest(BaseModel):
     device_token: Optional[str] = None
     player_id: Optional[str] = None
 
+class AudienceTiebreakVoteRequest(BaseModel):
+    support: Literal["host", "player"]
+    device_token: Optional[str] = None
+
 class JoinGameRequest(BaseModel):
     player_name: str
     device_token: Optional[str] = None

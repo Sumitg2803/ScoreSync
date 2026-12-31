@@ -37,8 +37,7 @@ export const HostChallengeOverlay: React.FC = () => {
   });
 
   const everyoneVoted = eligibleCount > 0 && votedCount >= eligibleCount;
-  const requiredVotes = Math.ceil(eligibleCount * 0.7);
-  const canFinalize = eligibleCount === 0 || votedCount * 10 >= eligibleCount * 7;
+  const canFinalize = eligibleCount === 0 || votedCount >= eligibleCount;
 
   const hostBoxClass =
     hostVotes > challengerVotes
@@ -95,7 +94,7 @@ export const HostChallengeOverlay: React.FC = () => {
 
         <p className="text-[11px] text-slate-500 font-semibold">
           {votedCount} of {eligibleCount} players voted
-          {!canFinalize && eligibleCount > 0 ? ` (need ${requiredVotes} / 70% to finalize)` : ''}
+          {!canFinalize && eligibleCount > 0 ? ' (100% required to finalize)' : ''}
         </p>
 
         {isSpectator ? (

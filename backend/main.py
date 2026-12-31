@@ -25,7 +25,7 @@ from .models import (
     JoinSpectatorRequest, UpdateAccessSettingsRequest,
     UpdateRoundTimerRequest, ProposePenaltyRequest, VotePenaltyRequest,
     SubmitPlayerScoreRequest, RevokePlayerScoreRequest, ReviewPlayerScoreRequest,
-    HostFillTimeoutRequest, EditDisputeRespondRequest, EditDisputeVoteRequest, NudgePlayerRequest,
+    HostFillTimeoutRequest, EditDisputeRespondRequest, EditDisputeVoteRequest, AudienceTiebreakVoteRequest, NudgePlayerRequest,
     ChallengeHostRequest, ChallengeHostHistoryRequest, HostChallengeVoteRequest,
     FeedbackModel, CreateFeedbackRequest, UpdateFeedbackStatusRequest,
     MaintenanceConfigModel, UpdateMaintenanceRequest,
@@ -811,9 +811,15 @@ async def start_game(game_id: str, x_host_token: Optional[str] = Header(None)):
         if not game.penalty_config.is_proposed:
             raise HTTPException(
                 status_code=400,
-                detail="Host must propose penalty and multiplier rules and pass >50% player vote before starting."
+                detail="Host must propose penalty and multiplier rules and pass 100% participation + >50% player vote before starting."
             )
         total_players = max(1, len(game.players))
+        voted_players = sum(1 for p in game.players if p.id in game.penalty_config.votes)
+        if voted_players < len(game.players):
+            raise HTTPException(
+                status_code=400,
+                detail="All joined players (100%) must cast their vote before starting."
+            )
         yes_votes = sum(1 for v in game.penalty_config.votes.values() if v)
         if yes_votes <= total_players / 2:
             raise HTTPException(
@@ -1575,12 +1581,15 @@ async def finalize_edit_dispute(game_id: str, x_host_token: Optional[str] = Head
     eligible_count = len(eligible_ids)
     voted_count = sum(1 for pid in votes if pid in eligible_ids)
 
-    if eligible_count > 0 and voted_count * 10 < eligible_count * 7:
-        raise HTTPException(status_code=400, detail="At least 70% of eligible players must vote before finalizing.")
+    if eligible_count > 0 and voted_count < eligible_count:
+        raise HTTPException(status_code=400, detail="All eligible players (100%) must vote before finalizing.")
 
     host_votes = sum(1 for pid, v in votes.items() if pid in eligible_ids and v == "host")
     player_votes = sum(1 for pid, v in votes.items() if pid in eligible_ids and v == "player")
     total_cast = host_votes + player_votes
+
+    if total_cast > 0 and host_votes == player_votes:
+        raise HTTPException(status_code=400, detail="Votes are tied! Use Audience Tie-Breaker or Fate Coin.")
 
     # Decision requires strictly more than 50% majority for Host's edit
     if total_cast > 0 and host_votes > total_cast / 2:
@@ -1629,6 +1638,188 @@ async def finalize_edit_dispute(game_id: str, x_host_token: Optional[str] = Head
         "EDIT_DISPUTE_RESOLVED",
         game_res,
         meta={"outcome": "player_won", "target_player_id": target_id}
+    )
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/edit-pass-audience")
+async def pass_edit_to_audience(game_id: str, x_host_token: Optional[str] = Header(None)):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    dispute = game.pending_edit_dispute
+    if not dispute or dispute.get("status") != "awaiting_room_vote":
+        raise HTTPException(status_code=400, detail="No active room vote to pass to audience.")
+    if not game.spectators:
+        raise HTTPException(status_code=400, detail="No audience members in the room. Use Fate Coin instead.")
+
+    dispute["status"] = "awaiting_audience_tiebreak"
+    dispute["audience_votes"] = {}
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one(
+        {"id": game.id},
+        {"$set": {"pending_edit_dispute": dispute, "last_activity_at": game.last_activity_at}}
+    )
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "EDIT_AUDIENCE_TIEBREAK_STARTED", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/edit-audience-vote")
+async def vote_edit_audience_tiebreak(game_id: str, req: AudienceTiebreakVoteRequest):
+    db = get_database()
+    game_dict = await db.games.find_one({"id": game_id.upper()})
+    if not game_dict:
+        raise HTTPException(status_code=404, detail="Game not found")
+    game = GameModel(**game_dict)
+    dispute = game.pending_edit_dispute
+    if not dispute or dispute.get("status") != "awaiting_audience_tiebreak":
+        raise HTTPException(status_code=400, detail="No active audience tie-breaker right now.")
+    if not req.device_token or req.device_token not in game.spectators:
+        raise HTTPException(status_code=403, detail="Only connected audience members can vote in this tie-breaker.")
+
+    aud_votes = dispute.setdefault("audience_votes", {})
+    aud_votes[req.device_token] = req.support
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one(
+        {"id": game.id},
+        {"$set": {"pending_edit_dispute": dispute, "last_activity_at": game.last_activity_at}}
+    )
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "EDIT_AUDIENCE_VOTE_UPDATED", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/edit-audience-finalize")
+async def finalize_edit_audience_tiebreak(game_id: str, x_host_token: Optional[str] = Header(None)):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    dispute = game.pending_edit_dispute
+    if not dispute or dispute.get("status") != "awaiting_audience_tiebreak":
+        raise HTTPException(status_code=400, detail="No active audience tie-breaker to finalize.")
+
+    aud_votes = dispute.get("audience_votes", {})
+    eligible_aud = [s for s in game.spectators if s in aud_votes]
+    if len(game.spectators) > 0 and len(eligible_aud) < len(game.spectators):
+        raise HTTPException(status_code=400, detail="All audience members (100%) must vote first.")
+
+    aud_host = sum(1 for v in aud_votes.values() if v == "host")
+    aud_player = sum(1 for v in aud_votes.values() if v == "player")
+    if aud_host == aud_player:
+        raise HTTPException(status_code=400, detail="Audience also tied! Let ScoreSync's Fate Coin decide.")
+
+    target_id = dispute["target_player_id"]
+    if aud_host > aud_player:
+        # Tie-breaker: apply edited score WITHOUT penalty
+        target_round = next((r for r in game.rounds if r.round_number == dispute["round_number"]), None)
+        if target_round:
+            old_scores = dict(target_round.scores)
+            target_round.scores[target_id] = round(float(dispute["new_score"]), 2)
+            game.audit_history.append(AuditEditModel(
+                round_number=dispute["round_number"],
+                edited_by=game.host_id,
+                old_scores=old_scores,
+                new_scores=dict(target_round.scores),
+            ))
+        outcome = "tiebreak_host"
+    else:
+        outcome = "tiebreak_player"
+
+    game.pending_edit_dispute = None
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(
+        game.id,
+        "EDIT_DISPUTE_RESOLVED",
+        game_res,
+        meta={"outcome": outcome, "target_player_id": target_id},
+    )
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/edit-start-coin")
+async def start_edit_coin_toss(game_id: str, x_host_token: Optional[str] = Header(None)):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    dispute = game.pending_edit_dispute
+    if not dispute or dispute.get("status") not in ("awaiting_room_vote", "awaiting_audience_tiebreak"):
+        raise HTTPException(status_code=400, detail="No tied dispute ready for coin toss.")
+
+    dispute["status"] = "coin_toss_ready"
+    dispute["coin_result"] = None
+    dispute["coin_started_at"] = None
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one(
+        {"id": game.id},
+        {"$set": {"pending_edit_dispute": dispute, "last_activity_at": game.last_activity_at}}
+    )
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "EDIT_COIN_READY", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/edit-toss-coin")
+async def toss_edit_coin(game_id: str, x_host_token: Optional[str] = Header(None)):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    dispute = game.pending_edit_dispute
+    if not dispute or dispute.get("status") != "coin_toss_ready":
+        raise HTTPException(status_code=400, detail="Coin toss is not ready.")
+
+    # Unbiased 50/50 cryptographic coin flip
+    result = secrets.choice(["host", "player"])
+    dispute["status"] = "coin_tossing"
+    dispute["coin_result"] = result
+    dispute["coin_started_at"] = datetime.utcnow().isoformat() + "Z"
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one(
+        {"id": game.id},
+        {"$set": {"pending_edit_dispute": dispute, "last_activity_at": game.last_activity_at}}
+    )
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(game.id, "EDIT_COIN_TOSSING", game_res)
+    return game_res
+
+
+@app.post("/api/games/{game_id}/rounds/edit-apply-coin")
+async def apply_edit_coin(game_id: str, x_host_token: Optional[str] = Header(None)):
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    dispute = game.pending_edit_dispute
+    if not dispute or dispute.get("status") != "coin_tossing" or dispute.get("coin_result") not in ("host", "player"):
+        raise HTTPException(status_code=400, detail="Coin has not been tossed yet.")
+
+    target_id = dispute["target_player_id"]
+    if dispute["coin_result"] == "host":
+        # Coin landed on Host -> apply edited score WITHOUT penalty
+        target_round = next((r for r in game.rounds if r.round_number == dispute["round_number"]), None)
+        if target_round:
+            old_scores = dict(target_round.scores)
+            target_round.scores[target_id] = round(float(dispute["new_score"]), 2)
+            game.audit_history.append(AuditEditModel(
+                round_number=dispute["round_number"],
+                edited_by=game.host_id,
+                old_scores=old_scores,
+                new_scores=dict(target_round.scores),
+            ))
+        outcome = "tiebreak_host"
+    else:
+        outcome = "tiebreak_player"
+
+    game.pending_edit_dispute = None
+    game.last_activity_at = datetime.utcnow().isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(
+        game.id,
+        "EDIT_DISPUTE_RESOLVED",
+        game_res,
+        meta={"outcome": outcome, "target_player_id": target_id},
     )
     return game_res
 
@@ -1796,8 +1987,8 @@ async def finalize_host_challenge(game_id: str):
     eligible_ids = [p.id for p in game.players if p.id != game.host_id]
     eligible_count = len(eligible_ids)
     voted_count = sum(1 for pid in votes if pid in eligible_ids)
-    if eligible_count > 0 and voted_count * 10 < eligible_count * 7:
-        raise HTTPException(status_code=400, detail="At least 70% of players must vote before finalizing.")
+    if eligible_count > 0 and voted_count < eligible_count:
+        raise HTTPException(status_code=400, detail="All eligible players (100%) must vote before finalizing.")
 
     challengers_votes = sum(1 for pid, v in votes.items() if pid in eligible_ids and v == "challengers")
     host_votes = sum(1 for pid, v in votes.items() if pid in eligible_ids and v == "host")

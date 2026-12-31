@@ -275,7 +275,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     <span>2. Room Lobby &amp; Penalty Voting Screen</span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
-                    Wait for players to join in the <strong>Room Lobby</strong>, then tap <strong>&quot;Next: Penalty &amp; Multiplier Vote&quot;</strong>. On the voting screen, propose both a <strong>Penalty</strong> (even 0) and a <strong>Repeat Multiplier</strong> (1x, x2, x3, x4, or custom)—players cannot vote until you tap <strong>Propose</strong>, and you can tap <strong>Revoke</strong> anytime to edit. Once &gt;50% agree, <strong>&quot;Start Scoring ▶&quot;</strong> unlocks!
+                    Wait for players to join in the <strong>Room Lobby</strong>, then tap <strong>&quot;Next: Penalty &amp; Multiplier Vote&quot;</strong>. On the voting screen, propose both a <strong>Penalty</strong> (even 0) and a <strong>Repeat Multiplier</strong> (1x, x2, x3, x4, or custom)—players cannot vote until you tap <strong>Propose</strong>, and you can tap <strong>Revoke</strong> anytime to edit. Once everyone (100%) votes and &gt;50% agree, <strong>&quot;Start Scoring ▶&quot;</strong> unlocks!
                   </p>
                 </div>
 
@@ -295,7 +295,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     <span>4. Editing Past Rounds &amp; Live Room Vote</span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
-                    In Player-Entry mode, editing a past round sends an <strong>Approval Request</strong> to that player. If they ignore it, tap <strong>&quot;Move Decision to Rest of Players&quot;</strong>; if they <strong>Decline</strong>, it automatically opens a <strong>Room Vote</strong>. You and that player don&apos;t vote—you both watch live <strong>Green/Red</strong> boxes (<em>&quot;With Host&quot;</em> vs <em>&quot;With Player&quot;</em>). Once <strong>70%</strong> of other players vote, your <strong>Done</strong> button unlocks (with an <em>&quot;Everyone voted&quot;</em> badge at 100%) and applies the <strong>&gt;50% majority</strong> decision! Players can also <strong>Challenge 🚩</strong> your own score (live or in Round History) if they suspect a mistake, triggering the same room vote and penalty rules against you.
+                    In Player-Entry mode, editing a past round sends an <strong>Approval Request</strong> to that player. If they ignore it, tap <strong>&quot;Move Decision to Rest of Players&quot;</strong>; if they <strong>Decline</strong>, it automatically opens a <strong>Room Vote</strong>. You and that player don&apos;t vote—you, that player, and the Audience watch live <strong>Green/Red</strong> boxes. Once <strong>100%</strong> of other players vote, your <strong>Done</strong> button unlocks and applies the <strong>&gt;50% majority</strong> decision! If votes tie, tie-breakers pass to the <strong>Audience</strong> (if watching) or ScoreSync&apos;s <strong>3D Fate Coin</strong> (zero penalty on ties). Players can also <strong>Challenge 🚩</strong> your own score if suspicious.
                   </p>
                 </div>
 

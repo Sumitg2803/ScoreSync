@@ -81,6 +81,12 @@ interface GameStore {
   escalateEditDispute: () => Promise<void>;
   voteEditDispute: (support: 'host' | 'player') => Promise<void>;
   finalizeEditDispute: () => Promise<void>;
+  passEditToAudience: () => Promise<void>;
+  voteAudienceTiebreak: (support: 'host' | 'player') => Promise<void>;
+  finalizeAudienceTiebreak: () => Promise<void>;
+  startEditCoinToss: () => Promise<void>;
+  tossEditCoin: () => Promise<void>;
+  applyEditCoinResult: () => Promise<void>;
   challengeHostLive: () => Promise<void>;
   challengeHostHistory: (roundNumber: number, proposedScore: number) => Promise<void>;
   voteHostChallenge: (support: 'host' | 'challengers') => Promise<void>;
@@ -471,6 +477,62 @@ export const useGameStore = create<GameStore>()(
         const { currentGame } = get();
         if (!currentGame) return;
         const data = await apiRequest(`/api/games/${currentGame.id}/rounds/edit-finalize`, {
+          method: 'POST',
+        });
+        set({ currentGame: data });
+      },
+
+      passEditToAudience: async () => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/edit-pass-audience`, {
+          method: 'POST',
+        });
+        set({ currentGame: data });
+      },
+
+      voteAudienceTiebreak: async (support: 'host' | 'player') => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const deviceToken = getOrCreateDeviceToken();
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/edit-audience-vote`, {
+          method: 'POST',
+          body: JSON.stringify({ support, device_token: deviceToken }),
+        });
+        set({ currentGame: data });
+      },
+
+      finalizeAudienceTiebreak: async () => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/edit-audience-finalize`, {
+          method: 'POST',
+        });
+        set({ currentGame: data });
+      },
+
+      startEditCoinToss: async () => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/edit-start-coin`, {
+          method: 'POST',
+        });
+        set({ currentGame: data });
+      },
+
+      tossEditCoin: async () => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/edit-toss-coin`, {
+          method: 'POST',
+        });
+        set({ currentGame: data });
+      },
+
+      applyEditCoinResult: async () => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const data = await apiRequest(`/api/games/${currentGame.id}/rounds/edit-apply-coin`, {
           method: 'POST',
         });
         set({ currentGame: data });
@@ -902,6 +964,10 @@ export const useGameStore = create<GameStore>()(
                 addToast('info', data.meta.taunt || '😏 Nice try! Better staying honest next time — penalty applied!');
               } else if (data.meta.outcome === 'player_won') {
                 addToast('info', '⚖️ Majority sided with the player — score kept unchanged!');
+              } else if (data.meta.outcome === 'tiebreak_host') {
+                addToast('info', '🪙⚖️ Tie-breaker went to Host — edited score applied (no penalty)!');
+              } else if (data.meta.outcome === 'tiebreak_player') {
+                addToast('info', '🪙⚖️ Tie-breaker went to Player — original score kept!');
               } else if (data.meta.outcome === 'approved') {
                 addToast('info', '✅ Score edit approved by player.');
               }

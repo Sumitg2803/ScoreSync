@@ -73,8 +73,17 @@ export interface EditDispute {
   target_player_name: string;
   old_score: number;
   new_score: number;
-  status: 'awaiting_player' | 'declined_by_player' | 'awaiting_room_vote';
+  status:
+    | 'awaiting_player'
+    | 'declined_by_player'
+    | 'awaiting_room_vote'
+    | 'awaiting_audience_tiebreak'
+    | 'coin_toss_ready'
+    | 'coin_tossing';
   votes: Record<string, 'host' | 'player'>;
+  audience_votes?: Record<string, 'host' | 'player'>;
+  coin_result?: 'host' | 'player' | null;
+  coin_started_at?: string | null;
   created_at: string;
 }
 

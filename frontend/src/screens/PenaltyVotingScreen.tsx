@@ -53,8 +53,10 @@ export const PenaltyVotingScreen: React.FC = () => {
   const isProposed = Boolean(cfg?.is_proposed);
   const votes = cfg?.votes || {};
   const totalPlayers = Math.max(1, currentGame?.players?.length || 1);
+  const totalVoted = (currentGame?.players || []).filter((p) => p.id in votes).length;
+  const allPlayersVoted = totalVoted >= (currentGame?.players?.length || 1);
   const yesVotes = Object.values(votes).filter(Boolean).length;
-  const isMajorityPassed = isProposed && yesVotes > totalPlayers / 2;
+  const isMajorityPassed = isProposed && allPlayersVoted && yesVotes > totalPlayers / 2;
 
   const resolvedPenalty =
     penaltyChoice === 'custom'
@@ -355,6 +357,8 @@ export const PenaltyVotingScreen: React.FC = () => {
               <span>
                 {isMajorityPassed
                   ? 'Start Scoring'
+                  : isProposed && !allPlayersVoted
+                  ? `Waiting for Everyone to Vote (${totalVoted}/${totalPlayers})...`
                   : isProposed
                   ? 'Waiting for >50% Majority Vote...'
                   : 'Propose Rules to Enable Start'}
