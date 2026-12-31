@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { MobileContainer } from '../components/MobileContainer';
 import { useGameStore } from '../store/useGameStore';
 import { TrophyIllustration } from '../components/Illustrations';
-import { Eye } from 'lucide-react';
+import { Eye, Clock } from 'lucide-react';
+import { computeElapsedSeconds, formatMmSs } from '../components/GameTimerBadge';
 import confetti from 'canvas-confetti';
 import { calculateGameBadges } from '../utils/badgeCalculations';
 import { GameBadgesSection } from '../components/GameBadgesSection';
@@ -200,6 +201,51 @@ export const ResultsScreen: React.FC = () => {
               );
             })}
           </div>
+
+          {/* Round Time Breakdown Table (Shown to Host, Players & Audience) */}
+          {(currentGame?.rounds?.length || 0) > 0 && (
+            <div className="bg-white rounded-3xl p-4 shadow-lg shadow-indigo-100/70 border border-slate-100 text-left">
+              <h3 className="text-xs font-black uppercase tracking-wider text-purple-900 flex items-center gap-1.5 mb-2.5">
+                <Clock className="w-3.5 h-3.5 text-purple-600" />
+                <span>Round Time Breakdown</span>
+              </h3>
+              <div className="divide-y divide-slate-100 text-xs">
+                {(currentGame?.rounds || []).map((r, idx) => (
+                  <div key={idx} className="flex items-center justify-between py-2">
+                    <span className="font-bold text-slate-600">
+                      Round {r.round_number ?? r.roundNumber ?? idx + 1}
+                    </span>
+                    <span className="font-black text-[#1E1B4B] tabular-nums">
+                      {r.duration_seconds != null ? formatMmSs(r.duration_seconds) : '—'}
+                    </span>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between pt-2.5 mt-1 border-t border-purple-100">
+                  <span className="font-black text-purple-900">Total Match Time</span>
+                  <span className="font-black text-purple-700 tabular-nums">
+                    {(() => {
+                      const endIso = currentGame?.completed_at || currentGame?.completedAt;
+                      if (currentGame?.started_at && endIso) {
+                        return formatMmSs(
+                          computeElapsedSeconds(
+                            currentGame.started_at,
+                            currentGame.total_paused_seconds || 0,
+                            true,
+                            endIso
+                          )
+                        );
+                      }
+                      const sumSec = (currentGame?.rounds || []).reduce(
+                        (acc, r) => acc + (r.duration_seconds || 0),
+                        0
+                      );
+                      return formatMmSs(sumSec);
+                    })()}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Floating Reactions Canvas */}

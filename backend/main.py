@@ -531,10 +531,10 @@ async def join_spectator(game_id: str, req: JoinSpectatorRequest):
             detail="Host has restricted audience entry for this game."
         )
 
-    if game.status == "waiting":
+    if game.status == "completed":
         raise HTTPException(
             status_code=400,
-            detail="Audience mode is only available for ongoing games. Game is currently in waiting room."
+            detail="This match has already ended."
         )
 
     device_token = req.device_token or f"spec_{secrets.token_hex(12)}"
@@ -829,7 +829,13 @@ async def start_game(game_id: str, x_host_token: Optional[str] = Header(None)):
         game.penalty_config.locked = True
 
     game.status = "in_progress"
-    game.started_at = datetime.utcnow().isoformat() + "Z"
+    now_z = datetime.utcnow().isoformat() + "Z"
+    game.started_at = now_z
+    game.current_round_started_at = now_z
+    game.is_paused = False
+    game.paused_at = None
+    game.total_paused_seconds = 0
+    game.round_paused_seconds = 0
     game.last_activity_at = datetime.utcnow().isoformat()
 
     await db.games.update_one({"id": game.id}, {"$set": game.dict()})
@@ -990,6 +996,8 @@ async def open_round_entry(game_id: str, x_host_token: Optional[str] = Header(No
     game = GameModel(**game_dict)
     if game.score_entry_mode != "player":
         raise HTTPException(status_code=400, detail="This game is in Host Score Entry mode.")
+    if game.is_paused:
+        raise HTTPException(status_code=400, detail="Match is paused! Resume before starting round entry.")
     if game.active_round_entry:
         return serialize_public_game(game)
 
@@ -1340,6 +1348,8 @@ async def finalize_player_round(game_id: str, x_host_token: Optional[str] = Head
     game_dict = await verify_host_token(game_id.upper(), x_host_token)
     db = get_database()
     game = GameModel(**game_dict)
+    if game.is_paused:
+        raise HTTPException(status_code=400, detail="Match is paused! Resume before finalizing.")
     if not game.active_round_entry:
         raise HTTPException(status_code=400, detail="No open round entry to finalize.")
 
@@ -1352,9 +1362,16 @@ async def finalize_player_round(game_id: str, x_host_token: Optional[str] = Head
     round_number = int(game.active_round_entry.get("round_number", len(game.rounds) + 1))
     final_scores = {p.id: float(submissions[p.id]["final_score"]) for p in game.players}
 
-    game.rounds.append(RoundModel(round_number=round_number, scores=final_scores))
+    now_dt = datetime.utcnow()
+    round_start_dt = _parse_utc(game.current_round_started_at or game.started_at)
+    raw_elapsed = int((now_dt - round_start_dt).total_seconds()) if round_start_dt else 0
+    round_dur = max(0, raw_elapsed - int(game.round_paused_seconds or 0))
+
+    game.rounds.append(RoundModel(round_number=round_number, scores=final_scores, duration_seconds=round_dur))
     game.active_round_entry = None
-    game.last_activity_at = datetime.utcnow().isoformat()
+    game.current_round_started_at = now_dt.isoformat() + "Z"
+    game.round_paused_seconds = 0
+    game.last_activity_at = now_dt.isoformat()
     await db.games.update_one({"id": game.id}, {"$set": game.dict()})
 
     game_res = serialize_public_game(game)
@@ -1372,14 +1389,25 @@ async def add_round(game_id: str, req: AddRoundRequest, x_host_token: Optional[s
     db = get_database()
 
     game = GameModel(**game_dict)
+    if game.is_paused:
+        raise HTTPException(status_code=400, detail="Match is paused! Resume before saving a round.")
+
+    now_dt = datetime.utcnow()
+    round_start_dt = _parse_utc(game.current_round_started_at or game.started_at)
+    raw_elapsed = int((now_dt - round_start_dt).total_seconds()) if round_start_dt else 0
+    round_dur = max(0, raw_elapsed - int(game.round_paused_seconds or 0))
+
     round_number = len(game.rounds) + 1
     new_round = RoundModel(
         round_number=round_number,
         scores=req.scores,
-        note=req.note
+        note=req.note,
+        duration_seconds=round_dur,
     )
     game.rounds.append(new_round)
-    game.last_activity_at = datetime.utcnow().isoformat()
+    game.current_round_started_at = now_dt.isoformat() + "Z"
+    game.round_paused_seconds = 0
+    game.last_activity_at = now_dt.isoformat()
 
     await db.games.update_one({"id": game.id}, {"$set": game.dict()})
     await _archive_game_for_analytics(db, game.dict())
@@ -2053,14 +2081,50 @@ async def finalize_host_challenge(game_id: str):
     )
     return game_res
 
+@app.post("/api/games/{game_id}/toggle-pause")
+async def toggle_pause_game(game_id: str, x_host_token: Optional[str] = Header(None)):
+    """Host pauses or resumes the match, freezing both total match timer and current round timer."""
+    game_dict = await verify_host_token(game_id.upper(), x_host_token)
+    db = get_database()
+    game = GameModel(**game_dict)
+    if game.status != "in_progress":
+        raise HTTPException(status_code=400, detail="Only an in-progress match can be paused.")
+
+    now_dt = datetime.utcnow()
+    if not game.is_paused:
+        game.is_paused = True
+        game.paused_at = now_dt.isoformat() + "Z"
+    else:
+        paused_dt = _parse_utc(game.paused_at)
+        if paused_dt:
+            delta = max(0, int((now_dt - paused_dt).total_seconds()))
+            game.total_paused_seconds = int(game.total_paused_seconds or 0) + delta
+            game.round_paused_seconds = int(game.round_paused_seconds or 0) + delta
+        game.is_paused = False
+        game.paused_at = None
+
+    game.last_activity_at = now_dt.isoformat()
+    await db.games.update_one({"id": game.id}, {"$set": game.dict()})
+    game_res = serialize_public_game(game)
+    await manager.broadcast_game_update(
+        game.id,
+        "GAME_PAUSE_TOGGLED",
+        game_res,
+        meta={"is_paused": game.is_paused},
+    )
+    return game_res
+
+
 @app.post("/api/games/{game_id}/complete")
 async def complete_game(game_id: str, x_host_token: Optional[str] = Header(None)):
     game_dict = await verify_host_token(game_id.upper(), x_host_token)
     db = get_database()
 
     game = GameModel(**game_dict)
+    if game.is_paused:
+        raise HTTPException(status_code=400, detail="Match is paused! Resume before ending the match.")
     game.status = "completed"
-    game.completed_at = datetime.utcnow().isoformat()
+    game.completed_at = datetime.utcnow().isoformat() + "Z"
     game.last_activity_at = datetime.utcnow().isoformat()
 
     await db.games.update_one({"id": game.id}, {"$set": game.dict()})
@@ -2083,6 +2147,11 @@ async def play_again(game_id: str, x_host_token: Optional[str] = Header(None)):
     game.status = "waiting"
     game.rounds = []
     game.started_at = None
+    game.current_round_started_at = None
+    game.is_paused = False
+    game.paused_at = None
+    game.total_paused_seconds = 0
+    game.round_paused_seconds = 0
     game.completed_at = None
     game.audit_history = []
     game.active_round_entry = None

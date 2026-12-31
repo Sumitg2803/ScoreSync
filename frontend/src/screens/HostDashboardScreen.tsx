@@ -15,6 +15,7 @@ import { ConnectionSignalBadge } from '../components/ConnectionSignalBadge';
 import { soundEffects } from '../utils/soundEffects';
 import { FloatingReactionsCanvas, EmojiReactionDock } from '../components/EmojiReactions';
 import { GameTimerBadge } from '../components/GameTimerBadge';
+import { RoundInfoButton } from '../components/RoundInfoButton';
 import { PlayerRoundEvaluationPanel } from '../components/PlayerRoundEvaluationPanel';
 import { RoundSparkleOverlay } from '../components/RoundSparkleOverlay';
 import { EditDisputeOverlay } from '../components/EditDisputeOverlay';
@@ -174,7 +175,14 @@ export const HostDashboardScreen: React.FC = () => {
 
             {/* Right Action Chips */}
             <div className="flex items-center gap-1.5 shrink-0">
-              <GameTimerBadge startedAt={currentGame?.started_at} dark />
+              <GameTimerBadge
+                startedAt={currentGame?.started_at}
+                isPaused={currentGame?.is_paused}
+                pausedAt={currentGame?.paused_at}
+                totalPausedSeconds={currentGame?.total_paused_seconds}
+                dark
+              />
+              <RoundInfoButton dark />
 
               {/* Corner Game ID & QR button (Locked when both restricted) */}
               {isRoomLocked ? (
@@ -231,6 +239,13 @@ export const HostDashboardScreen: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {/* Paused Banner */}
+          {currentGame?.is_paused && (
+            <div className="mb-4 p-3 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-amber-200 text-xs font-black text-center">
+              ⏸️ Match Paused by Host — Timers &amp; Scoring Frozen
+            </div>
+          )}
 
           {/* Central Circular Progress Metric */}
           <div className="flex flex-col items-center justify-center my-4">
@@ -364,7 +379,7 @@ export const HostDashboardScreen: React.FC = () => {
             {isPlayerEntryMode ? (
               <button
                 onClick={openRoundEntry}
-                disabled={Boolean(currentGame?.active_round_entry)}
+                disabled={Boolean(currentGame?.active_round_entry) || Boolean(currentGame?.is_paused)}
                 className="py-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-sm shadow-lg shadow-purple-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer hover:shadow-purple-600/50 disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 <Flag className="w-4 h-4 stroke-[2.5]" />
@@ -373,7 +388,8 @@ export const HostDashboardScreen: React.FC = () => {
             ) : (
               <button
                 onClick={handleOpenAddSheet}
-                className="py-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-sm shadow-lg shadow-purple-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer hover:shadow-purple-600/50"
+                disabled={Boolean(currentGame?.is_paused)}
+                className="py-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#4A10A8] via-[#7016E6] to-[#8625FF] text-white font-bold text-sm shadow-lg shadow-purple-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer hover:shadow-purple-600/50 disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 <Plus className="w-4 h-4 stroke-[2.5]" />
                 <span>Add Round</span>
@@ -382,7 +398,7 @@ export const HostDashboardScreen: React.FC = () => {
 
             <button
               onClick={handleOpenEditSheet}
-              disabled={rounds.length === 0 || Boolean(currentGame?.pending_edit_dispute)}
+              disabled={rounds.length === 0 || Boolean(currentGame?.pending_edit_dispute) || Boolean(currentGame?.is_paused)}
               className="py-3.5 px-4 rounded-2xl bg-slate-800 text-slate-200 font-bold text-sm border border-slate-700/80 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Edit3 className="w-4 h-4 text-indigo-400 stroke-[2.2]" />
@@ -392,7 +408,8 @@ export const HostDashboardScreen: React.FC = () => {
 
           <button
             onClick={() => setIsCompleteModalOpen(true)}
-            className="w-full py-2.5 px-4 rounded-xl bg-slate-800/60 text-slate-400 font-semibold text-xs border border-slate-800 hover:bg-slate-800 hover:text-slate-200 transition flex items-center justify-center gap-1.5 cursor-pointer"
+            disabled={Boolean(currentGame?.is_paused)}
+            className="w-full py-2.5 px-4 rounded-xl bg-slate-800/60 text-slate-400 font-semibold text-xs border border-slate-800 hover:bg-slate-800 hover:text-slate-200 transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
             <span>End Match &amp; Show Winner</span>

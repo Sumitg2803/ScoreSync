@@ -20,6 +20,7 @@ class RoundModel(BaseModel):
     scores: Dict[str, float]  # player_id -> score
     timestamp: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
     note: Optional[str] = None
+    duration_seconds: Optional[int] = None
 
 class AuditEditModel(BaseModel):
     round_number: int
@@ -49,6 +50,11 @@ class GameModel(BaseModel):
     status: GameStatus = "waiting"
     created_at: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
     started_at: Optional[str] = None  # UTC ISO timestamp when game actually started
+    current_round_started_at: Optional[str] = None  # UTC ISO timestamp when current round started
+    is_paused: bool = False
+    paused_at: Optional[str] = None
+    total_paused_seconds: int = 0
+    round_paused_seconds: int = 0
     completed_at: Optional[str] = None
     last_activity_at: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
     admission_locked: bool = False  # True when host is actively adding or editing round scores

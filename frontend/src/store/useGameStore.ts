@@ -98,6 +98,7 @@ interface GameStore {
   updateAccessSettings: (allowPlayers: boolean, allowViewers: boolean) => Promise<void>;
   setAdmissionLock: (lock: boolean) => Promise<void>;
   startGame: () => Promise<void>;
+  togglePauseGame: () => Promise<void>;
   addRound: (scores: Record<string, number>, note?: string) => Promise<void>;
   editRound: (roundNumber: number, scores: Record<string, number>, note?: string) => Promise<void>;
   completeGame: () => Promise<void>;
@@ -688,6 +689,13 @@ export const useGameStore = create<GameStore>()(
         const { currentGame } = get();
         if (!currentGame) return;
         const updated = await apiRequest(`/api/games/${currentGame.id}/start`, { method: 'POST' });
+        set({ currentGame: updated });
+      },
+
+      togglePauseGame: async () => {
+        const { currentGame } = get();
+        if (!currentGame) return;
+        const updated = await apiRequest(`/api/games/${currentGame.id}/toggle-pause`, { method: 'POST' });
         set({ currentGame: updated });
       },
 

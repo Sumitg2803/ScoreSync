@@ -5,9 +5,10 @@ import { useGameStore } from '../store/useGameStore';
 import { Avatar } from '../components/Avatar';
 import { CancelGameModal } from '../components/CancelGameModal';
 import { HostSettingsModal } from '../components/HostSettingsModal';
+import { GameCodeModal } from '../components/GameCodeModal';
 import { ToastContainer } from '../components/ToastContainer';
 import { ConnectionSignalBadge } from '../components/ConnectionSignalBadge';
-import { ArrowLeft, Play, Copy, Check, Users, Eye, Settings, Lock, ArrowRight } from 'lucide-react';
+import { ArrowLeft, Play, Copy, Check, Users, Eye, Settings, Lock, ArrowRight, QrCode } from 'lucide-react';
 
 export const WaitingRoomScreen: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -28,6 +29,7 @@ export const WaitingRoomScreen: React.FC = () => {
 
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
 
   const isPlayerEntryMode = currentGame?.score_entry_mode === 'player';
 
@@ -183,13 +185,22 @@ export const WaitingRoomScreen: React.FC = () => {
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Room Code</span>
                 <span className="text-base font-black tracking-widest text-[#1E1B4B]">{gameId}</span>
               </div>
-              <button
-                onClick={handleCopyId}
-                className="p-2 rounded-xl text-indigo-600 hover:bg-indigo-50 transition cursor-pointer"
-                title="Copy Room Code"
-              >
-                {copied ? <Check className="w-4 h-4 text-emerald-600 stroke-[2.5]" /> : <Copy className="w-4 h-4" />}
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setIsQrModalOpen(true)}
+                  className="p-2 rounded-xl text-purple-600 hover:bg-purple-50 transition cursor-pointer"
+                  title="Show QR Code"
+                >
+                  <QrCode className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={handleCopyId}
+                  className="p-2 rounded-xl text-indigo-600 hover:bg-indigo-50 transition cursor-pointer"
+                  title="Copy Room Code"
+                >
+                  {copied ? <Check className="w-4 h-4 text-emerald-600 stroke-[2.5]" /> : <Copy className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
           )}
 
@@ -247,6 +258,14 @@ export const WaitingRoomScreen: React.FC = () => {
           allowPlayers={allowPlayers}
           allowViewers={allowViewers}
           onUpdate={updateAccessSettings}
+        />
+
+        {/* QR-Only Modal for Room Lobby */}
+        <GameCodeModal
+          isOpen={isQrModalOpen}
+          onClose={() => setIsQrModalOpen(false)}
+          gameId={gameId}
+          qrOnly
         />
       </div>
     </MobileContainer>

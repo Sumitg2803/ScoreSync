@@ -6,12 +6,14 @@ interface GameCodeModalProps {
   isOpen: boolean;
   onClose: () => void;
   gameId: string;
+  qrOnly?: boolean;
 }
 
 export const GameCodeModal: React.FC<GameCodeModalProps> = ({
   isOpen,
   onClose,
   gameId,
+  qrOnly = false,
 }) => {
   const [copied, setCopied] = React.useState(false);
   const joinUrl = `${window.location.origin}/join/${gameId}`;
@@ -57,19 +59,21 @@ export const GameCodeModal: React.FC<GameCodeModalProps> = ({
           <QRCodeSVG value={joinUrl} size={150} level="H" fgColor="#1E1B4B" />
         </div>
 
-        {/* Game ID Badge */}
-        <div className="flex items-center justify-between w-full bg-slate-100/80 px-4 py-2.5 rounded-2xl mb-4">
-          <div className="text-left">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Room Code</span>
-            <span className="text-base font-black tracking-widest text-[#1E1B4B]">{gameId}</span>
+        {/* Game ID Badge (hidden in qrOnly Lobby mode) */}
+        {!qrOnly && (
+          <div className="flex items-center justify-between w-full bg-slate-100/80 px-4 py-2.5 rounded-2xl mb-4">
+            <div className="text-left">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Room Code</span>
+              <span className="text-base font-black tracking-widest text-[#1E1B4B]">{gameId}</span>
+            </div>
+            <button
+              onClick={handleCopy}
+              className="p-2 rounded-xl text-indigo-600 hover:bg-white transition cursor-pointer"
+            >
+              {copied ? <Check className="w-4 h-4 text-emerald-600 stroke-[3]" /> : <Copy className="w-4 h-4" />}
+            </button>
           </div>
-          <button
-            onClick={handleCopy}
-            className="p-2 rounded-xl text-indigo-600 hover:bg-white transition cursor-pointer"
-          >
-            {copied ? <Check className="w-4 h-4 text-emerald-600 stroke-[3]" /> : <Copy className="w-4 h-4" />}
-          </button>
-        </div>
+        )}
 
         {/* Share Button */}
         <button

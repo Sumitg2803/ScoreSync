@@ -107,7 +107,7 @@ export const JoinGameScreen: React.FC<JoinGameScreenProps> = ({ defaultMode }) =
           return;
         }
 
-        if (game.status === 'in_progress') {
+        if (game.status === 'in_progress' || game.status === 'waiting') {
           setDetectedGameCode(code.toUpperCase());
           setIsOngoingModalOpen(true);
         } else {
@@ -184,7 +184,7 @@ export const JoinGameScreen: React.FC<JoinGameScreenProps> = ({ defaultMode }) =
         return;
       }
 
-      if (game.status === 'in_progress') {
+      if (game.status === 'in_progress' || game.status === 'waiting') {
         setDetectedGameCode(cleanCode);
         setIsOngoingModalOpen(true);
       } else {

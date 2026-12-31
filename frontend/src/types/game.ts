@@ -24,6 +24,7 @@ export interface Round {
   scores: Record<string, number>; // playerId -> score
   timestamp: string;
   note?: string;
+  duration_seconds?: number | null;
 }
 
 export interface PenaltyConfig {
@@ -100,7 +101,13 @@ export interface GameState {
   status: GameStatus;
   createdAt: string;
   started_at?: string | null;
+  current_round_started_at?: string | null;
+  is_paused?: boolean;
+  paused_at?: string | null;
+  total_paused_seconds?: number;
+  round_paused_seconds?: number;
   completedAt?: string;
+  completed_at?: string | null;
   admission_locked?: boolean;
   allow_players?: boolean;
   allow_viewers?: boolean;

@@ -10,7 +10,8 @@ import { SoundToggleButton } from '../components/SoundToggleButton';
 import { ConnectionSignalBadge } from '../components/ConnectionSignalBadge';
 import { soundEffects } from '../utils/soundEffects';
 import { FloatingReactionsCanvas, EmojiReactionDock } from '../components/EmojiReactions';
-import { GameTimerBadge } from '../components/GameTimerBadge';
+import { GameTimerBadge, formatMmSs } from '../components/GameTimerBadge';
+import { RoundInfoButton } from '../components/RoundInfoButton';
 import { PlayerScoreDrawer } from '../components/PlayerScoreDrawer';
 import { EditDisputeOverlay } from '../components/EditDisputeOverlay';
 import { HostChallengeOverlay } from '../components/HostChallengeOverlay';
@@ -145,17 +146,23 @@ export const LeaderboardScreen: React.FC = () => {
               />
             </motion.div>
 
-            <h1 className="text-4xl font-extrabold tracking-tight text-[#1E1B4B] mb-2">
-              ScoreSync
+            <h1 className="text-3xl font-extrabold tracking-tight text-[#1E1B4B] mb-2">
+              {currentGame?.name || 'ScoreSync'}
             </h1>
 
             <p className="text-sm font-semibold text-slate-600 max-w-xs mx-auto leading-relaxed mt-2">
-              Game is not over yet, stay connected while next game start
+              {(currentGame?.rounds?.length || 0) === 0
+                ? "Match hasn't started yet, stay connected while Host starts scoring"
+                : 'Match is not over yet, stay connected while next match starts'}
             </p>
 
             <div className="mt-6 px-4 py-2 rounded-2xl bg-indigo-50/90 border border-indigo-100 text-indigo-700 text-xs font-bold flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-indigo-600 animate-ping"></span>
-              <span>Host is setting up the next match...</span>
+              <span>
+                {(currentGame?.rounds?.length || 0) === 0
+                  ? 'Waiting in Lobby for Host to start...'
+                  : 'Host is setting up the next match...'}
+              </span>
             </div>
 
             {/* Live Emoji Reactions Dock for Spectators */}
@@ -222,7 +229,13 @@ export const LeaderboardScreen: React.FC = () => {
             </button>
 
             <div className="flex items-center gap-1.5">
-              <GameTimerBadge startedAt={currentGame?.started_at} />
+              <GameTimerBadge
+                startedAt={currentGame?.started_at}
+                isPaused={currentGame?.is_paused}
+                pausedAt={currentGame?.paused_at}
+                totalPausedSeconds={currentGame?.total_paused_seconds}
+              />
+              <RoundInfoButton />
 
               {/* Corner Game ID & QR button (Locked when both restricted) */}
               {isRoomLocked ? (
@@ -279,6 +292,13 @@ export const LeaderboardScreen: React.FC = () => {
             </p>
           </div>
 
+          {/* Paused Match Banner */}
+          {currentGame?.is_paused && (
+            <div className="mb-4 p-3 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-black text-center">
+              ⏸️ Match Paused by Host — Timers &amp; Scoring Frozen
+            </div>
+          )}
+
           {/* Playful Audience Banner when Round is Completed & Scores are Being Evaluated */}
           {isSpectator && (currentGame?.active_round_entry || currentGame?.admission_locked) && (
             <motion.div
@@ -326,20 +346,27 @@ export const LeaderboardScreen: React.FC = () => {
 
           {/* Round Selector Pills (When in Rounds view) */}
           {activeTab === 'rounds' && rounds.length > 0 && (
-            <div className="flex items-center justify-center gap-1.5 overflow-x-auto pb-3 mb-2 px-1">
-              {rounds.map((r, idx) => (
-                <button
-                  key={r.roundNumber || idx}
-                  onClick={() => setSelectedRoundIndex(idx)}
-                  className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer shrink-0 ${
-                    activeRoundIndex === idx
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  Round {r.roundNumber || idx + 1}
-                </button>
-              ))}
+            <div className="space-y-1.5 mb-3">
+              <div className="flex items-center justify-center gap-1.5 overflow-x-auto pb-1 px-1">
+                {rounds.map((r, idx) => (
+                  <button
+                    key={r.roundNumber || idx}
+                    onClick={() => setSelectedRoundIndex(idx)}
+                    className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer shrink-0 ${
+                      activeRoundIndex === idx
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    Round {r.roundNumber || idx + 1}
+                  </button>
+                ))}
+              </div>
+              {currentViewingRound?.duration_seconds != null && (
+                <p className="text-center text-[11px] font-bold text-purple-700">
+                  ⏱️ Round {activeRoundIndex + 1} Duration: {formatMmSs(currentViewingRound.duration_seconds)}
+                </p>
+              )}
             </div>
           )}
 
