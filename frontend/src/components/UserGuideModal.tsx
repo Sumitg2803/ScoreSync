@@ -408,7 +408,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     <span>4. Score Edit Approvals &amp; Room Votes</span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
-                    If Host edits your past score, tap <strong>Approve</strong> or <strong>Decline</strong>. Declining automatically opens a <strong>Room Vote</strong> among the other players—you and the Host watch live <strong>Green/Red</strong> vote boxes until Host presses <strong>Done</strong>. What if the <strong>Host</strong> enters a suspicious score? Tap <strong>Challenge 🚩</strong> on the Host&apos;s live score (or <strong>Flag 🚩</strong> in the Rounds tab)—players vote together (excluding the Host), and if the room agrees the Host cheated, the Host faces the exact same penalty!
+                    If Host edits your past score, tap <strong>Approve</strong> or <strong>Decline</strong>. Declining automatically opens a <strong>Room Vote</strong> among the other players (100% must vote)—you, the Host, and the Audience watch live <strong>Green/Red</strong> vote boxes. If votes end in a <strong>tie</strong>, no penalty is applied: the <strong>Audience</strong> breaks the tie (if watching), or ScoreSync&apos;s <strong>3D Fate Coin</strong> decides! What if the <strong>Host</strong> enters a suspicious score? Tap <strong>Challenge 🚩</strong> on the Host&apos;s live score (or <strong>Flag 🚩</strong> in the Rounds tab)—players vote together (excluding the Host), and if &gt;50% agree the Host cheated, the Host faces the exact same penalty!
                   </p>
                 </div>
 
@@ -529,8 +529,18 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
 
                 <div className="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-xs space-y-1">
                   <div className="flex items-center gap-2 text-slate-900 font-bold text-xs">
+                    <Gavel className="w-4 h-4 text-amber-500" />
+                    <span>6. Live Disputes, Tie-Breaker Votes &amp; Fate Coin 🪙</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-relaxed pl-6">
+                    Whenever players hold a <strong>Room Dispute Vote</strong>, you can watch the live <strong>Green/Red</strong> vote counts in real time! If the players end in an exact <strong>tie</strong>, the Host can pass the verdict to the <strong>Audience Tie-Breaker</strong>—letting every connected viewer vote to decide the winner (with zero penalty)—or spin ScoreSync&apos;s <strong>3D Coin of Fate</strong> live on every screen!
+                  </p>
+                </div>
+
+                <div className="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-xs space-y-1">
+                  <div className="flex items-center gap-2 text-slate-900 font-bold text-xs">
                     <ShieldAlert className="w-4 h-4 text-purple-600" />
-                    <span>6. Host Audience Permissions</span>
+                    <span>7. Host Audience Permissions</span>
                   </div>
                   <div className="text-[11px] text-slate-500 leading-relaxed pl-6 space-y-1">
                     <p>• Audience access is controlled in real-time by the host.</p>
