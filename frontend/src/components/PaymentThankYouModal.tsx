@@ -74,7 +74,7 @@ export const PaymentThankYouModal: React.FC = () => {
             </p>
 
             <p className="text-xs text-slate-500 font-medium mt-2 leading-relaxed max-w-[260px] mx-auto">
-              Your generous support keeps ScoreSync 100% free and ad-free for every game night!
+              Helps grow ScoreSync more. Thank you for being part of our journey!
             </p>
 
             <button

@@ -160,7 +160,7 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
                   <span>Buy Me a Coffee</span>
                 </button>
                 <p className="text-[10px] text-slate-400 font-medium">
-                  Optional support to keep ScoreSync free &amp; ad-free
+                  Helps grow ScoreSync more
                 </p>
               </div>
 

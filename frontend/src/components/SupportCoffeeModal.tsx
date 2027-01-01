@@ -204,7 +204,25 @@ export const SupportCoffeeModal: React.FC<SupportCoffeeModalProps> = ({ isOpen, 
                 )}
               </div>
 
-              {/* Mandatory Real Mobile Number (NEVER stored by ScoreSync) */}
+              {/* Name Field (Above Mobile Number — still optional on backend) */}
+              <div className="space-y-1.5">
+                <p className="text-[11px] leading-relaxed text-amber-900 bg-amber-50 border border-amber-200/80 rounded-xl px-3 py-2 font-medium">
+                  You are giving financial support to grow ScoreSync more. Please let us know your good name — we never disclose anyone&apos;s name.
+                </p>
+                <div className="relative">
+                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    maxLength={60}
+                    value={supporterName}
+                    onChange={(e) => setSupporterName(e.target.value)}
+                    placeholder="Your good name"
+                    className="w-full bg-slate-50 pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-[#1E1B4B] focus:outline-none focus:ring-2 focus:ring-purple-500/50"
+                  />
+                </div>
+              </div>
+
+              {/* Mandatory Real Mobile Number (Below Name — NEVER stored by ScoreSync) */}
               <div className="space-y-1.5">
                 <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   Mobile Number <span className="text-rose-500">*</span>
@@ -229,24 +247,6 @@ export const SupportCoffeeModal: React.FC<SupportCoffeeModalProps> = ({ isOpen, 
                 <p className="text-[10px] leading-snug text-slate-500 font-medium">
                   Required by Cashfree for UPI checkout — never disclosed or used for spam. Not even ScoreSync stores your mobile number.
                 </p>
-              </div>
-
-              {/* Soft Reassuring Optional Name Field */}
-              <div className="space-y-1.5">
-                <p className="text-[11px] leading-relaxed text-amber-900 bg-amber-50 border border-amber-200/80 rounded-xl px-3 py-2 font-medium">
-                  You&apos;re giving us financial support to keep ScoreSync free! Please let us know your good name — we never disclose anyone&apos;s name.
-                </p>
-                <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    maxLength={60}
-                    value={supporterName}
-                    onChange={(e) => setSupporterName(e.target.value)}
-                    placeholder="Your good name (optional)"
-                    className="w-full bg-slate-50 pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-[#1E1B4B] focus:outline-none focus:ring-2 focus:ring-purple-500/50"
-                  />
-                </div>
               </div>
 
               {error && (
