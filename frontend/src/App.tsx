@@ -95,17 +95,40 @@ function useWebsiteVisitTracker() {
 export function App() {
   useWebsiteVisitTracker();
   const fetchFestiveTheme = useGameStore((state) => state.fetchFestiveTheme);
+  const addToast = useGameStore((state) => state.addToast);
 
   useEffect(() => {
     fetchFestiveTheme();
     const onFocus = () => fetchFestiveTheme();
     window.addEventListener('focus', onFocus);
     const interval = setInterval(fetchFestiveTheme, 60000);
+
+    // Handle Cashfree mobile UPI redirect return (?tip_order=...)
+    const params = new URLSearchParams(window.location.search);
+    const tipOrder = params.get('tip_order');
+    if (tipOrder) {
+      params.delete('tip_order');
+      const cleanUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', cleanUrl);
+      fetch(`${API_BASE}/api/payments/verify-tip`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order_id: tipOrder }),
+      })
+        .then((r) => r.json())
+        .then((res) => {
+          if (res?.verified) {
+            addToast('info', `Thank you for supporting ScoreSync with ₹${res.amount_inr}!`);
+          }
+        })
+        .catch(() => {});
+    }
+
     return () => {
       window.removeEventListener('focus', onFocus);
       clearInterval(interval);
     };
-  }, [fetchFestiveTheme]);
+  }, [fetchFestiveTheme, addToast]);
 
   return (
     <BrowserRouter>

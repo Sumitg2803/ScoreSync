@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Mail, MessageSquare, Bug, Sparkles } from 'lucide-react';
+import { Mail, MessageSquare, Bug, Sparkles, Coffee } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { FeedbackModal } from './FeedbackModal';
+import { SupportCoffeeModal } from './SupportCoffeeModal';
 import { FestiveSceneRenderer } from './festive/FestiveSceneRenderer';
 import { FestiveCelebrationLayer } from './festive/FestiveCelebrationLayer';
 import { useGameStore } from '../store/useGameStore';
@@ -20,6 +21,7 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
   className = '',
 }) => {
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+  const [isCoffeeOpen, setIsCoffeeOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'feedback' | 'report'>('feedback');
   const maintenance = useGameStore((state) => state.maintenance);
   const currentGame = useGameStore((state) => state.currentGame);
@@ -147,6 +149,21 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
                 </div>
               </div>
 
+              {/* Voluntary Support: Buy Me a Coffee */}
+              <div className="space-y-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setIsCoffeeOpen(true)}
+                  className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-amber-900/30 active:scale-[0.98] transition cursor-pointer"
+                >
+                  <Coffee className="w-4 h-4 stroke-[2.4]" />
+                  <span>Buy Me a Coffee</span>
+                </button>
+                <p className="text-[10px] text-slate-400 font-medium">
+                  Optional support to keep ScoreSync free &amp; ad-free
+                </p>
+              </div>
+
               {/* Contact Details */}
               <div className="pt-4 border-t border-purple-950/80 space-y-1.5">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
@@ -174,6 +191,12 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
           isOpen={isFeedbackOpen}
           onClose={() => setIsFeedbackOpen(false)}
           initialMode={modalMode}
+        />
+
+        {/* Global Voluntary Support Modal (Cashfree) */}
+        <SupportCoffeeModal
+          isOpen={isCoffeeOpen}
+          onClose={() => setIsCoffeeOpen(false)}
         />
       </div>
     </div>

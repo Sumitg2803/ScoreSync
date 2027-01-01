@@ -320,6 +320,12 @@ async def auto_clean_expired_games_loop():
                             await db.games.delete_one({"id": game["id"]})
                     except Exception:
                         pass
+
+            # 3. Auto-sync pending Cashfree tip settlements (Estimated -> Settled)
+            try:
+                await _sync_pending_tip_settlements(db, limit=10)
+            except Exception:
+                pass
         except Exception:
             pass
 
@@ -2715,88 +2721,327 @@ async def get_system_metrics():
         "timestamp": datetime.utcnow().isoformat()
     }
 
-# ----------------- Voluntary Support ("Buy Me a Coffee" via Razorpay) -----------------
+# ----------------- Voluntary Support ("Buy Me a Coffee" via Cashfree PG v2023-08-01) -----------------
 
-RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "").strip()
-RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "").strip()
+CASHFREE_APP_ID = os.getenv("CASHFREE_APP_ID", "").strip()
+CASHFREE_SECRET_KEY = os.getenv("CASHFREE_SECRET_KEY", "").strip()
+CASHFREE_ENV = os.getenv("CASHFREE_ENV", "PRODUCTION").strip().upper()
+CASHFREE_API_VERSION = "2023-08-01"
+
+
+def _cashfree_base_url() -> str:
+    return "https://sandbox.cashfree.com/pg" if CASHFREE_ENV == "SANDBOX" else "https://api.cashfree.com/pg"
+
 
 class CreateTipOrderRequest(BaseModel):
-    amount_inr: int
+    amount_inr: float
     supporter_name: Optional[str] = None
+    return_url: Optional[str] = None
+
 
 class VerifyTipPaymentRequest(BaseModel):
-    razorpay_order_id: str
-    razorpay_payment_id: str
-    razorpay_signature: str
-    amount_inr: int
+    order_id: str
     supporter_name: Optional[str] = None
 
-def _razorpay_create_order_sync(amount_paise: int, receipt: str) -> dict:
-    auth_raw = f"{RAZORPAY_KEY_ID}:{RAZORPAY_KEY_SECRET}".encode("utf-8")
-    auth_b64 = base64.b64encode(auth_raw).decode("ascii")
-    payload = json.dumps({
-        "amount": amount_paise,
-        "currency": "INR",
-        "receipt": receipt,
-    }).encode("utf-8")
+
+def _cashfree_request_sync(method: str, path: str, payload: Optional[dict] = None) -> dict:
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
     req = urllib.request.Request(
-        "https://api.razorpay.com/v1/orders",
-        data=payload,
-        method="POST",
+        f"{_cashfree_base_url()}{path}",
+        data=data,
+        method=method,
         headers={
-            "Authorization": f"Basic {auth_b64}",
+            "x-client-id": CASHFREE_APP_ID,
+            "x-client-secret": CASHFREE_SECRET_KEY,
+            "x-api-version": CASHFREE_API_VERSION,
             "Content-Type": "application/json",
+            "Accept": "application/json",
         },
     )
     with urllib.request.urlopen(req, timeout=15) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+        raw = resp.read().decode("utf-8")
+        return json.loads(raw) if raw else {}
+
+
+def _estimate_cashfree_fees(amount_inr: float, payment_method: str) -> tuple[float, float, float]:
+    """Returns (estimated_platform_fee, estimated_gst, estimated_in_pocket)."""
+    pm = (payment_method or "").upper()
+    if "UPI" in pm:
+        fee = 0.0
+        gst = 0.0
+    else:
+        fee = round(amount_inr * 0.0195, 2)
+        gst = round(fee * 0.18, 2)
+    in_pocket = round(max(0.0, amount_inr - fee - gst), 2)
+    return fee, gst, in_pocket
+
+
+def _extract_cashfree_payment_meta(payments_resp) -> dict:
+    payments = payments_resp if isinstance(payments_resp, list) else []
+    selected = next((p for p in payments if str(p.get("payment_status", "")).upper() == "SUCCESS"), None)
+    if not selected and payments:
+        selected = payments[0]
+    if not selected:
+        return {"payment_method": "Unknown", "cf_payment_id": None, "bank_reference": None, "upi_id": None, "payer_name": None}
+
+    pm_obj = selected.get("payment_method") or {}
+    pm_label = "Unknown"
+    upi_id = None
+    payer_name = None
+
+    if isinstance(pm_obj, dict):
+        if "upi" in pm_obj and isinstance(pm_obj["upi"], dict):
+            pm_label = "UPI"
+            upi_id = pm_obj["upi"].get("upi_id")
+            payer_name = pm_obj["upi"].get("payer_name") or pm_obj["upi"].get("upi_payer_name")
+        elif "card" in pm_obj and isinstance(pm_obj["card"], dict):
+            card_type = str(pm_obj["card"].get("card_type") or "").replace("_", " ").title()
+            pm_label = f"Card ({card_type})" if card_type else "Card"
+            payer_name = pm_obj["card"].get("card_holder_name")
+        elif "netbanking" in pm_obj:
+            pm_label = "NetBanking"
+        elif "app" in pm_obj:
+            pm_label = "Wallet"
+        elif pm_obj:
+            pm_label = str(next(iter(pm_obj.keys()))).replace("_", " ").title()
+    elif isinstance(pm_obj, str):
+        pm_label = pm_obj
+
+    if not payer_name:
+        payer_name = selected.get("payer_name") or selected.get("payment_payer_name")
+
+    return {
+        "payment_method": pm_label,
+        "cf_payment_id": str(selected.get("cf_payment_id")) if selected.get("cf_payment_id") is not None else None,
+        "bank_reference": selected.get("bank_reference"),
+        "upi_id": upi_id,
+        "payer_name": (str(payer_name).strip()[:60] if payer_name else None),
+    }
+
+
+async def _try_sync_settlement_for_tip(db, tip_doc: dict) -> bool:
+    """Checks Cashfree settlement API and locks exact service_charge, service_tax & settlement_amount when settled."""
+    if not CASHFREE_APP_ID or not CASHFREE_SECRET_KEY:
+        return False
+    order_id = tip_doc.get("order_id")
+    if not order_id:
+        return False
+    try:
+        settlement = await asyncio.to_thread(_cashfree_request_sync, "GET", f"/orders/{order_id}/settlements")
+    except Exception:
+        return False
+
+    if isinstance(settlement, list):
+        settlement = settlement[0] if settlement else {}
+    if not isinstance(settlement, dict) or not settlement:
+        return False
+
+    status_val = str(settlement.get("settlement_status") or "").upper()
+    s_amt = settlement.get("settlement_amount")
+    s_fee = settlement.get("service_charge")
+    s_tax = settlement.get("service_tax")
+
+    if s_amt is None and status_val not in ("SUCCESS", "SETTLED"):
+        return False
+
+    try:
+        amt = float(tip_doc.get("amount_inr", 0))
+        fee_val = round(float(s_fee), 2) if s_fee is not None else float(tip_doc.get("platform_fee", 0))
+        tax_val = round(float(s_tax), 2) if s_tax is not None else float(tip_doc.get("gst_amount", 0))
+        net_val = round(float(s_amt), 2) if s_amt is not None else round(max(0.0, amt - fee_val - tax_val), 2)
+    except Exception:
+        return False
+
+    await db.tips.update_one(
+        {"order_id": order_id},
+        {"$set": {
+            "platform_fee": fee_val,
+            "gst_amount": tax_val,
+            "in_pocket_amount": net_val,
+            "settlement_status": "settled",
+            "settled_on": settlement.get("settled_on") or datetime.utcnow().isoformat() + "Z",
+        }},
+    )
+    return True
+
+
+async def _sync_pending_tip_settlements(db, limit: int = 15) -> int:
+    if not CASHFREE_APP_ID or not CASHFREE_SECRET_KEY:
+        return 0
+    cursor = db.tips.find({"settlement_status": {"$ne": "settled"}}).sort("created_at", -1).limit(limit)
+    pending = await cursor.to_list(length=limit)
+    synced = 0
+    for tip in pending:
+        if await _try_sync_settlement_for_tip(db, tip):
+            synced += 1
+    return synced
+
 
 @app.post("/api/payments/create-tip-order")
 async def create_tip_order(req: CreateTipOrderRequest):
-    if not RAZORPAY_KEY_ID or not RAZORPAY_KEY_SECRET:
+    if not CASHFREE_APP_ID or not CASHFREE_SECRET_KEY:
         raise HTTPException(
             status_code=503,
-            detail="Razorpay is not configured yet. Please add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Render Environment Variables.",
+            detail="Cashfree is not configured yet. Please add CASHFREE_APP_ID and CASHFREE_SECRET_KEY in Render Environment Variables.",
         )
-    amt = int(req.amount_inr)
+    try:
+        amt = round(float(req.amount_inr), 2)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Please enter a valid amount.")
     if amt < 1 or amt > 50000:
         raise HTTPException(status_code=400, detail="Amount must be between ₹1 and ₹50,000.")
 
-    receipt = f"tip_{secrets.token_hex(6)}"
+    order_id = f"tip_{secrets.token_hex(6)}"
+    clean_name = (req.supporter_name or "").strip()[:60]
+    customer_id = f"sup_{secrets.token_hex(5)}"
+
+    payload = {
+        "order_id": order_id,
+        "order_amount": amt,
+        "order_currency": "INR",
+        "customer_details": {
+            "customer_id": customer_id,
+            "customer_name": clean_name or "Supporter",
+            "customer_phone": "9999999999",
+        },
+        "order_note": "Voluntary software support for ScoreSync",
+        "order_meta": {
+            "return_url": f"{req.return_url.rstrip('/')}?tip_order={order_id}" if req.return_url else f"https://scoresync-6lll.onrender.com/?tip_order={order_id}",
+        },
+        "order_tags": {
+            "supporter_name": clean_name or "",
+        },
+    }
+
     try:
-        order = await asyncio.to_thread(_razorpay_create_order_sync, amt * 100, receipt)
+        order = await asyncio.to_thread(_cashfree_request_sync, "POST", "/orders", payload)
     except urllib.error.HTTPError as e:
         err_body = e.read().decode("utf-8", errors="ignore")
-        raise HTTPException(status_code=502, detail=f"Razorpay error: {err_body or e.reason}")
+        raise HTTPException(status_code=502, detail=f"Cashfree error: {err_body or e.reason}")
     except Exception:
-        raise HTTPException(status_code=502, detail="Could not connect to Razorpay. Please try again.")
+        raise HTTPException(status_code=502, detail="Could not connect to Cashfree. Please try again.")
+
+    if not order.get("payment_session_id"):
+        raise HTTPException(status_code=502, detail="Cashfree did not return a payment session.")
 
     return {
-        "order_id": order["id"],
-        "amount": order["amount"],
-        "currency": order.get("currency", "INR"),
-        "key_id": RAZORPAY_KEY_ID,
+        "order_id": order.get("order_id", order_id),
+        "payment_session_id": order["payment_session_id"],
+        "env": "sandbox" if CASHFREE_ENV == "SANDBOX" else "production",
+        "amount_inr": amt,
     }
+
 
 @app.post("/api/payments/verify-tip")
 async def verify_tip_payment(req: VerifyTipPaymentRequest):
-    if not RAZORPAY_KEY_SECRET:
-        raise HTTPException(status_code=503, detail="Razorpay secret not configured.")
-    body = f"{req.razorpay_order_id}|{req.razorpay_payment_id}".encode("utf-8")
-    expected = hmac.new(RAZORPAY_KEY_SECRET.encode("utf-8"), body, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, req.razorpay_signature):
-        raise HTTPException(status_code=400, detail="Invalid payment signature.")
+    if not CASHFREE_APP_ID or not CASHFREE_SECRET_KEY:
+        raise HTTPException(status_code=503, detail="Cashfree keys not configured.")
+    order_id = (req.order_id or "").strip()
+    if not order_id:
+        raise HTTPException(status_code=400, detail="order_id is required.")
+
+    try:
+        order = await asyncio.to_thread(_cashfree_request_sync, "GET", f"/orders/{order_id}")
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8", errors="ignore")
+        raise HTTPException(status_code=502, detail=f"Cashfree verification failed: {err_body or e.reason}")
+    except Exception:
+        raise HTTPException(status_code=502, detail="Could not verify order with Cashfree.")
+
+    order_status = str(order.get("order_status") or "").upper()
+    if order_status != "PAID":
+        return {"verified": False, "order_status": order_status, "order_id": order_id}
+
+    amt = round(float(order.get("order_amount") or 0), 2)
+    payments_resp = []
+    try:
+        payments_resp = await asyncio.to_thread(_cashfree_request_sync, "GET", f"/orders/{order_id}/payments")
+    except Exception:
+        payments_resp = []
+    meta = _extract_cashfree_payment_meta(payments_resp)
+
+    order_tags = order.get("order_tags") or {}
+    entered_name = (req.supporter_name or order_tags.get("supporter_name") or "").strip()[:60]
+    if entered_name:
+        final_name = entered_name
+        name_source = "user"
+    elif meta.get("payer_name"):
+        final_name = meta["payer_name"]
+        name_source = "cashfree"
+    elif meta.get("upi_id"):
+        final_name = meta["upi_id"]
+        name_source = "cashfree"
+    else:
+        final_name = "Anonymous"
+        name_source = "anonymous"
+
+    est_fee, est_gst, est_net = _estimate_cashfree_fees(amt, meta["payment_method"])
 
     db = get_database()
-    await db.tips.insert_one({
-        "id": secrets.token_hex(6),
-        "order_id": req.razorpay_order_id,
-        "payment_id": req.razorpay_payment_id,
-        "amount_inr": int(req.amount_inr),
-        "supporter_name": (req.supporter_name or "Anonymous").strip()[:60] or "Anonymous",
-        "created_at": datetime.utcnow().isoformat() + "Z",
-    })
-    return {"verified": True}
+    existing = await db.tips.find_one({"order_id": order_id})
+    if not existing:
+        doc = {
+            "id": secrets.token_hex(6),
+            "order_id": order_id,
+            "cf_payment_id": meta.get("cf_payment_id"),
+            "bank_reference": meta.get("bank_reference"),
+            "payment_method": meta.get("payment_method", "Unknown"),
+            "upi_id": meta.get("upi_id"),
+            "amount_inr": amt,
+            "platform_fee": est_fee,
+            "gst_amount": est_gst,
+            "in_pocket_amount": est_net,
+            "settlement_status": "estimated",
+            "settled_on": None,
+            "supporter_name": final_name,
+            "name_source": name_source,
+            "created_at": datetime.utcnow().isoformat() + "Z",
+        }
+        await db.tips.insert_one(doc)
+        await _try_sync_settlement_for_tip(db, doc)
+    elif existing.get("settlement_status") != "settled":
+        await _try_sync_settlement_for_tip(db, existing)
+
+    return {"verified": True, "order_id": order_id, "amount_inr": amt, "supporter_name": final_name}
+
+
+@app.get("/api/admin/tips", dependencies=[Depends(verify_admin)])
+async def get_admin_tips():
+    """Returns Support & Revenue summary cards and full transaction history (auto-syncing pending settlements)."""
+    db = get_database()
+    try:
+        await _sync_pending_tip_settlements(db, limit=15)
+    except Exception:
+        pass
+
+    cursor = db.tips.find({}, {"_id": 0}).sort("created_at", -1)
+    txs = await cursor.to_list(length=500)
+
+    total_received = round(sum(float(t.get("amount_inr", 0)) for t in txs), 2)
+    total_fee = round(sum(float(t.get("platform_fee", 0)) for t in txs), 2)
+    total_gst = round(sum(float(t.get("gst_amount", 0)) for t in txs), 2)
+    total_in_pocket = round(sum(float(t.get("in_pocket_amount", 0)) for t in txs), 2)
+    settled_count = sum(1 for t in txs if t.get("settlement_status") == "settled")
+
+    return {
+        "summary": {
+            "total_received": total_received,
+            "total_platform_fee": total_fee,
+            "total_gst": total_gst,
+            "total_in_pocket": total_in_pocket,
+            "total_transactions": len(txs),
+            "settled_count": settled_count,
+            "estimated_count": len(txs) - settled_count,
+        },
+        "transactions": txs,
+    }
+
+
+@app.post("/api/admin/tips/sync-settlements", dependencies=[Depends(verify_admin)])
+async def sync_tip_settlements():
+    db = get_database()
+    updated = await _sync_pending_tip_settlements(db, limit=50)
+    return {"synced_count": updated}
 
 
 # ----------------- Website Visit Tracking (1s Live Presence + >10s History) -----------------

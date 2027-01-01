@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Coffee, X, CheckCircle2, Heart, User } from 'lucide-react';
+import { Coffee, X, CheckCircle2, Heart, User, ShieldCheck } from 'lucide-react';
 import { apiRequest } from '../services/api';
 
 interface SupportCoffeeModalProps {
@@ -10,6 +10,28 @@ interface SupportCoffeeModalProps {
 
 type AmountPreset = '20' | '50' | '100' | '200' | 'custom';
 
+function loadCashfreeSdk(): Promise<any> {
+  return new Promise((resolve, reject) => {
+    if ((window as any).Cashfree) {
+      resolve((window as any).Cashfree);
+      return;
+    }
+    const existing = document.querySelector('script[data-cashfree-sdk="v3"]') as HTMLScriptElement | null;
+    if (existing) {
+      existing.addEventListener('load', () => resolve((window as any).Cashfree));
+      existing.addEventListener('error', () => reject(new Error('Could not load Cashfree Checkout')));
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+    script.async = true;
+    script.dataset.cashfreeSdk = 'v3';
+    script.onload = () => resolve((window as any).Cashfree);
+    script.onerror = () => reject(new Error('Could not load Cashfree Checkout. Please check your connection.'));
+    document.body.appendChild(script);
+  });
+}
+
 export const SupportCoffeeModal: React.FC<SupportCoffeeModalProps> = ({ isOpen, onClose }) => {
   const [preset, setPreset] = useState<AmountPreset>('50');
   const [customAmount, setCustomAmount] = useState('');
@@ -18,8 +40,15 @@ export const SupportCoffeeModal: React.FC<SupportCoffeeModalProps> = ({ isOpen, 
   const [isThankYou, setIsThankYou] = useState(false);
   const [error, setError] = useState('');
 
+  // Lazily warm up Cashfree SDK only when modal opens (zero mobile boot impact)
+  useEffect(() => {
+    if (isOpen) {
+      loadCashfreeSdk().catch(() => {});
+    }
+  }, [isOpen]);
+
   const amountInr =
-    preset === 'custom' ? parseInt(customAmount, 10) : parseInt(preset, 10);
+    preset === 'custom' ? parseFloat(customAmount) : parseFloat(preset);
   const isValidAmount = !Number.isNaN(amountInr) && amountInr >= 1 && amountInr <= 50000;
 
   const handlePay = async () => {
@@ -28,67 +57,59 @@ export const SupportCoffeeModal: React.FC<SupportCoffeeModalProps> = ({ isOpen, 
       return;
     }
 
-    const RazorpayCtor = (window as any).Razorpay;
-    if (!RazorpayCtor) {
-      setError('Payment window could not load. Please check your internet connection.');
-      return;
-    }
-
     try {
       setIsBusy(true);
       setError('');
+
+      const CashfreeFactory = await loadCashfreeSdk();
+      if (!CashfreeFactory) {
+        throw new Error('Payment checkout could not load. Please try again.');
+      }
+
       const order = await apiRequest('/api/payments/create-tip-order', {
         method: 'POST',
         body: JSON.stringify({
           amount_inr: amountInr,
           supporter_name: supporterName.trim() || undefined,
+          return_url: window.location.origin,
         }),
       });
 
-      const rzp = new RazorpayCtor({
-        key: order.key_id,
-        amount: order.amount,
-        currency: order.currency || 'INR',
-        name: 'ScoreSync',
-        description: `Buy Me a Coffee (₹${amountInr})`,
-        order_id: order.order_id,
-        prefill: {
-          name: supporterName.trim() || undefined,
-        },
-        theme: {
-          color: '#7016E6',
-        },
-        handler: async (response: any) => {
-          try {
-            await apiRequest('/api/payments/verify-tip', {
-              method: 'POST',
-              body: JSON.stringify({
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature,
-                amount_inr: amountInr,
-                supporter_name: supporterName.trim() || undefined,
-              }),
-            });
-            setIsThankYou(true);
-            setTimeout(() => {
-              setIsThankYou(false);
-              setCustomAmount('');
-              onClose();
-            }, 2500);
-          } catch (err: any) {
-            setError(err.message || 'Payment verification failed.');
-          }
-        },
+      const cashfree = CashfreeFactory({
+        mode: order.env === 'sandbox' ? 'sandbox' : 'production',
       });
 
-      rzp.on('payment.failed', (resp: any) => {
-        setError(resp?.error?.description || 'Payment was cancelled or failed.');
+      const result = await cashfree.checkout({
+        paymentSessionId: order.payment_session_id,
+        redirectTarget: '_modal',
       });
 
-      rzp.open();
+      if (result?.error) {
+        setError(result.error.message || 'Payment was cancelled or did not complete.');
+        return;
+      }
+
+      const verifyRes = await apiRequest('/api/payments/verify-tip', {
+        method: 'POST',
+        body: JSON.stringify({
+          order_id: order.order_id,
+          supporter_name: supporterName.trim() || undefined,
+        }),
+      });
+
+      if (verifyRes?.verified) {
+        setIsThankYou(true);
+        setTimeout(() => {
+          setIsThankYou(false);
+          setCustomAmount('');
+          setSupporterName('');
+          onClose();
+        }, 2600);
+      } else {
+        setError('Payment was cancelled or is still pending. No charge was confirmed.');
+      }
     } catch (err: any) {
-      setError(err.message || 'Could not start payment.');
+      setError(err.message || 'Could not start payment. Please try again.');
     } finally {
       setIsBusy(false);
     }
@@ -109,6 +130,7 @@ export const SupportCoffeeModal: React.FC<SupportCoffeeModalProps> = ({ isOpen, 
             <button
               onClick={onClose}
               className="absolute top-4 right-4 p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+              aria-label="Close"
             >
               <X className="w-5 h-5" />
             </button>
@@ -118,12 +140,12 @@ export const SupportCoffeeModal: React.FC<SupportCoffeeModalProps> = ({ isOpen, 
                 <CheckCircle2 className="w-14 h-14 text-emerald-500 animate-bounce mb-3 stroke-[2.2]" />
                 <h3 className="text-xl font-black text-[#1E1B4B]">Thank You So Much! ❤️</h3>
                 <p className="text-xs text-slate-500 mt-1 max-w-[240px]">
-                  Your support keeps ScoreSync 100% free and ad-free for every game night!
+                  Your generous support keeps ScoreSync 100% free and ad-free for everyone!
                 </p>
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2.5 pr-6">
                   <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
                     <Coffee className="w-5 h-5" />
                   </div>
@@ -160,7 +182,6 @@ export const SupportCoffeeModal: React.FC<SupportCoffeeModalProps> = ({ isOpen, 
                     ))}
                   </div>
 
-                  {/* Custom input ONLY visible when Other is selected */}
                   {preset === 'custom' && (
                     <input
                       type="number"
@@ -178,41 +199,44 @@ export const SupportCoffeeModal: React.FC<SupportCoffeeModalProps> = ({ isOpen, 
                   )}
                 </div>
 
-                {/* Supporter Name */}
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                    Your Name
-                  </label>
+                {/* Soft Reassuring Optional Name Field */}
+                <div className="space-y-1.5">
+                  <p className="text-[11px] leading-relaxed text-amber-900 bg-amber-50 border border-amber-200/80 rounded-xl px-3 py-2 font-medium">
+                    You&apos;re giving us financial support to keep ScoreSync free! Please let us know your good name — we never disclose anyone&apos;s name.
+                  </p>
                   <div className="relative">
-                    <User className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
-                      maxLength={40}
+                      maxLength={60}
                       value={supporterName}
                       onChange={(e) => setSupporterName(e.target.value)}
-                      placeholder="Enter your name"
-                      className="w-full bg-slate-50 pl-8 pr-3.5 py-2 rounded-xl border border-slate-200 text-xs text-[#1E1B4B] font-medium placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/50"
+                      placeholder="Your good name (optional)"
+                      className="w-full bg-slate-50 pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-[#1E1B4B] focus:outline-none focus:ring-2 focus:ring-purple-500/50"
                     />
                   </div>
                 </div>
 
-                {error && <p className="text-xs text-rose-500 font-semibold">{error}</p>}
+                {error && (
+                  <p className="text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                    {error}
+                  </p>
+                )}
 
                 <button
                   type="button"
                   disabled={isBusy || !isValidAmount}
                   onClick={handlePay}
-                  className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-purple-700 text-white font-black text-xs shadow-md shadow-amber-500/25 active:scale-[0.98] transition cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-purple-600 hover:from-amber-400 hover:to-purple-500 text-white font-black text-sm shadow-lg shadow-orange-500/25 flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-50 cursor-pointer"
                 >
-                  <Heart className="w-3.5 h-3.5 fill-white" />
-                  <span>
-                    {isBusy
-                      ? 'Opening Razorpay...'
-                      : isValidAmount
-                      ? `Send ₹${amountInr} via Razorpay`
-                      : 'Enter Amount'}
-                  </span>
+                  <Heart className="w-4 h-4 fill-white" />
+                  <span>{isBusy ? 'Opening Checkout...' : isValidAmount ? `Support ₹${amountInr}` : 'Enter Amount'}</span>
                 </button>
+
+                <div className="flex items-center justify-center gap-1.5 text-[10px] font-semibold text-slate-400">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>Secured by Cashfree • 100% optional</span>
+                </div>
               </div>
             )}
           </motion.div>
