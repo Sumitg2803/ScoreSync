@@ -2769,8 +2769,12 @@ def _estimate_cashfree_fees(amount_inr: float, payment_method: str) -> tuple[flo
     """Returns (estimated_platform_fee, estimated_gst, estimated_in_pocket)."""
     pm = (payment_method or "").upper()
     if "UPI" in pm:
-        fee = 0.0
-        gst = 0.0
+        if amount_inr <= 2000:
+            fee = 0.0
+            gst = 0.0
+        else:
+            fee = round(min(300.0, amount_inr * 0.004), 2)
+            gst = round(fee * 0.18, 2)
     else:
         fee = round(amount_inr * 0.0195, 2)
         gst = round(fee * 0.18, 2)
@@ -2822,7 +2826,7 @@ def _extract_cashfree_payment_meta(payments_resp) -> dict:
 
 
 async def _try_sync_settlement_for_tip(db, tip_doc: dict) -> bool:
-    """Checks Cashfree settlement API and locks exact service_charge, service_tax & settlement_amount when settled."""
+    """Checks Cashfree settlement API and marks Settled ONLY when bank payout is genuinely confirmed."""
     if not CASHFREE_APP_ID or not CASHFREE_SECRET_KEY:
         return False
     order_id = tip_doc.get("order_id")
@@ -2836,14 +2840,36 @@ async def _try_sync_settlement_for_tip(db, tip_doc: dict) -> bool:
     if isinstance(settlement, list):
         settlement = settlement[0] if settlement else {}
     if not isinstance(settlement, dict) or not settlement:
+        # If previously falsely marked settled without UTR/settlement_id, revert to estimated
+        if tip_doc.get("settlement_status") == "settled" and not tip_doc.get("settlement_utr") and not tip_doc.get("cf_settlement_id"):
+            await db.tips.update_one(
+                {"order_id": order_id},
+                {"$set": {"settlement_status": "estimated", "settled_on": None}},
+            )
         return False
 
     status_val = str(settlement.get("settlement_status") or "").upper()
+    transfer_utr = settlement.get("transfer_utr") or settlement.get("utr")
+    cf_settlement_id = settlement.get("cf_settlement_id")
+    real_settled_on = settlement.get("settled_on") or settlement.get("settlement_time")
     s_amt = settlement.get("settlement_amount")
     s_fee = settlement.get("service_charge")
     s_tax = settlement.get("service_tax")
 
-    if s_amt is None and status_val not in ("SUCCESS", "SETTLED"):
+    is_genuinely_settled = (
+        status_val in ("SUCCESS", "SETTLED")
+        or bool(transfer_utr)
+        or bool(cf_settlement_id)
+        or bool(real_settled_on)
+    )
+
+    if not is_genuinely_settled:
+        # Revert premature 'settled' mark back to 'estimated' until Cashfree confirms bank payout
+        if tip_doc.get("settlement_status") == "settled" and not tip_doc.get("settlement_utr") and not tip_doc.get("cf_settlement_id"):
+            await db.tips.update_one(
+                {"order_id": order_id},
+                {"$set": {"settlement_status": "estimated", "settled_on": None}},
+            )
         return False
 
     try:
@@ -2861,7 +2887,9 @@ async def _try_sync_settlement_for_tip(db, tip_doc: dict) -> bool:
             "gst_amount": tax_val,
             "in_pocket_amount": net_val,
             "settlement_status": "settled",
-            "settled_on": settlement.get("settled_on") or datetime.utcnow().isoformat() + "Z",
+            "settlement_utr": str(transfer_utr) if transfer_utr else None,
+            "cf_settlement_id": str(cf_settlement_id) if cf_settlement_id is not None else None,
+            "settled_on": real_settled_on,
         }},
     )
     return True
@@ -2870,7 +2898,14 @@ async def _try_sync_settlement_for_tip(db, tip_doc: dict) -> bool:
 async def _sync_pending_tip_settlements(db, limit: int = 15) -> int:
     if not CASHFREE_APP_ID or not CASHFREE_SECRET_KEY:
         return 0
-    cursor = db.tips.find({"settlement_status": {"$ne": "settled"}}).sort("created_at", -1).limit(limit)
+    # Sync pending/estimated tips AND re-verify any row falsely marked settled without UTR/settlement_id
+    cursor = db.tips.find({
+        "$or": [
+            {"settlement_status": {"$ne": "settled"}},
+            {"settlement_status": "settled", "settlement_utr": None, "cf_settlement_id": None},
+            {"settlement_status": "settled", "settlement_utr": {"$exists": False}, "cf_settlement_id": {"$exists": False}},
+        ]
+    }).sort("created_at", -1).limit(limit)
     pending = await cursor.to_list(length=limit)
     synced = 0
     for tip in pending:
