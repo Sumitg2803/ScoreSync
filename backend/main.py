@@ -2825,52 +2825,123 @@ def _extract_cashfree_payment_meta(payments_resp) -> dict:
     }
 
 
-async def _try_sync_settlement_for_tip(db, tip_doc: dict) -> bool:
-    """Checks Cashfree settlement API and marks Settled ONLY when bank payout is genuinely confirmed."""
+def _clean_cf_value(val) -> Optional[str]:
+    """Returns a stripped string if val is a genuine non-empty value, else None."""
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s or s.lower() in ("null", "none", "n/a", "na", "0", "-"):
+        return None
+    return s
+
+
+async def _try_sync_settlement_for_tip(db, tip_doc: dict) -> tuple[bool, bool]:
+    """Checks Cashfree settlement API (v2023-08-01).
+    Marks Settled ONLY when bank payout is genuinely confirmed (real transfer_utr or SUCCESS/SETTLED status).
+    Returns (newly_settled, reverted_to_estimated).
+    """
     if not CASHFREE_APP_ID or not CASHFREE_SECRET_KEY:
-        return False
+        return False, False
     order_id = tip_doc.get("order_id")
     if not order_id:
-        return False
+        return False, False
+
+    existing_utr = _clean_cf_value(tip_doc.get("settlement_utr"))
+    was_marked_settled = tip_doc.get("settlement_status") == "settled"
+
     try:
         settlement = await asyncio.to_thread(_cashfree_request_sync, "GET", f"/orders/{order_id}/settlements")
+    except urllib.error.HTTPError as e:
+        # 404 explicitly means Cashfree has no settlement record yet (normal before T+1/T+2 payout)
+        if e.code == 404:
+            if was_marked_settled and not existing_utr:
+                await db.tips.update_one(
+                    {"order_id": order_id},
+                    {"$set": {
+                        "settlement_status": "estimated",
+                        "settled_on": None,
+                        "settlement_utr": None,
+                        "cf_settlement_status": "NOT_SETTLED_YET",
+                    }},
+                )
+                return False, True
+            if not was_marked_settled and tip_doc.get("cf_settlement_status") != "NOT_SETTLED_YET":
+                await db.tips.update_one(
+                    {"order_id": order_id},
+                    {"$set": {"cf_settlement_status": "NOT_SETTLED_YET"}},
+                )
+        else:
+            await db.tips.update_one(
+                {"order_id": order_id},
+                {"$set": {"cf_settlement_status": f"HTTP_{e.code}"}},
+            )
+        return False, False
     except Exception:
-        return False
+        return False, False
 
     if isinstance(settlement, list):
         settlement = settlement[0] if settlement else {}
     if not isinstance(settlement, dict) or not settlement:
-        # If previously falsely marked settled without UTR/settlement_id, revert to estimated
-        if tip_doc.get("settlement_status") == "settled" and not tip_doc.get("settlement_utr") and not tip_doc.get("cf_settlement_id"):
+        if was_marked_settled and not existing_utr:
             await db.tips.update_one(
                 {"order_id": order_id},
-                {"$set": {"settlement_status": "estimated", "settled_on": None}},
+                {"$set": {
+                    "settlement_status": "estimated",
+                    "settled_on": None,
+                    "settlement_utr": None,
+                    "cf_settlement_status": "EMPTY_RESPONSE",
+                }},
             )
-        return False
+            return False, True
+        return False, False
 
-    status_val = str(settlement.get("settlement_status") or "").upper()
-    transfer_utr = settlement.get("transfer_utr") or settlement.get("utr")
-    cf_settlement_id = settlement.get("cf_settlement_id")
-    real_settled_on = settlement.get("settled_on") or settlement.get("settlement_time")
+    nested_details = settlement.get("settlement_details") if isinstance(settlement.get("settlement_details"), dict) else {}
+    status_val = (
+        _clean_cf_value(settlement.get("settlement_status"))
+        or _clean_cf_value(nested_details.get("status"))
+        or _clean_cf_value(nested_details.get("settlement_status"))
+        or ""
+    ).upper()
+    transfer_utr = _clean_cf_value(
+        settlement.get("transfer_utr")
+        or settlement.get("utr")
+        or nested_details.get("transfer_utr")
+        or nested_details.get("utr")
+    )
+    cf_settlement_id = _clean_cf_value(
+        settlement.get("cf_settlement_id")
+        or nested_details.get("cf_settlement_id")
+    )
+    # In Cashfree API v2023-08-01 the real bank transfer timestamp is `transfer_time`
+    real_settled_on = _clean_cf_value(
+        settlement.get("transfer_time")
+        or settlement.get("settled_on")
+        or settlement.get("settlement_time")
+        or nested_details.get("transfer_time")
+        or nested_details.get("settled_on")
+    )
     s_amt = settlement.get("settlement_amount")
     s_fee = settlement.get("service_charge")
     s_tax = settlement.get("service_tax")
 
-    is_genuinely_settled = (
-        status_val in ("SUCCESS", "SETTLED")
-        or bool(transfer_utr)
-        or bool(cf_settlement_id)
-        or bool(real_settled_on)
-    )
+    # Strict bank-settlement check: require real bank transfer_utr OR explicit SUCCESS/SETTLED status.
+    # Do NOT trust cf_settlement_id or settlement_amount alone, as Cashfree can populate them before payout.
+    is_genuinely_settled = bool(transfer_utr) or status_val in ("SUCCESS", "SETTLED")
 
     if not is_genuinely_settled:
-        # Revert premature 'settled' mark back to 'estimated' until Cashfree confirms bank payout
-        if tip_doc.get("settlement_status") == "settled" and not tip_doc.get("settlement_utr") and not tip_doc.get("cf_settlement_id"):
-            await db.tips.update_one(
-                {"order_id": order_id},
-                {"$set": {"settlement_status": "estimated", "settled_on": None}},
-            )
-        return False
+        display_cf_status = status_val or ("BATCH_CREATED" if cf_settlement_id else "PENDING")
+        update_fields: dict = {
+            "cf_settlement_status": display_cf_status,
+            "cf_settlement_id": cf_settlement_id,
+        }
+        reverted = False
+        if was_marked_settled and not existing_utr:
+            update_fields["settlement_status"] = "estimated"
+            update_fields["settled_on"] = None
+            update_fields["settlement_utr"] = None
+            reverted = True
+        await db.tips.update_one({"order_id": order_id}, {"$set": update_fields})
+        return False, reverted
 
     try:
         amt = float(tip_doc.get("amount_inr", 0))
@@ -2878,7 +2949,7 @@ async def _try_sync_settlement_for_tip(db, tip_doc: dict) -> bool:
         tax_val = round(float(s_tax), 2) if s_tax is not None else float(tip_doc.get("gst_amount", 0))
         net_val = round(float(s_amt), 2) if s_amt is not None else round(max(0.0, amt - fee_val - tax_val), 2)
     except Exception:
-        return False
+        return False, False
 
     await db.tips.update_one(
         {"order_id": order_id},
@@ -2887,31 +2958,35 @@ async def _try_sync_settlement_for_tip(db, tip_doc: dict) -> bool:
             "gst_amount": tax_val,
             "in_pocket_amount": net_val,
             "settlement_status": "settled",
-            "settlement_utr": str(transfer_utr) if transfer_utr else None,
-            "cf_settlement_id": str(cf_settlement_id) if cf_settlement_id is not None else None,
+            "settlement_utr": transfer_utr,
+            "cf_settlement_id": cf_settlement_id,
+            "cf_settlement_status": status_val or "SETTLED",
             "settled_on": real_settled_on,
         }},
     )
-    return True
+    return (not was_marked_settled), False
 
 
-async def _sync_pending_tip_settlements(db, limit: int = 15) -> int:
+async def _sync_pending_tip_settlements(db, limit: int = 15) -> dict:
     if not CASHFREE_APP_ID or not CASHFREE_SECRET_KEY:
-        return 0
-    # Sync pending/estimated tips AND re-verify any row falsely marked settled without UTR/settlement_id
+        return {"synced_count": 0, "reverted_count": 0}
+    # Sync pending/estimated tips AND re-verify any row marked settled without a real bank UTR
     cursor = db.tips.find({
         "$or": [
             {"settlement_status": {"$ne": "settled"}},
-            {"settlement_status": "settled", "settlement_utr": None, "cf_settlement_id": None},
-            {"settlement_status": "settled", "settlement_utr": {"$exists": False}, "cf_settlement_id": {"$exists": False}},
+            {"settlement_status": "settled", "settlement_utr": {"$in": [None, ""]}},
         ]
     }).sort("created_at", -1).limit(limit)
     pending = await cursor.to_list(length=limit)
     synced = 0
+    reverted = 0
     for tip in pending:
-        if await _try_sync_settlement_for_tip(db, tip):
+        did_settle, did_revert = await _try_sync_settlement_for_tip(db, tip)
+        if did_settle:
             synced += 1
-    return synced
+        if did_revert:
+            reverted += 1
+    return {"synced_count": synced, "reverted_count": reverted}
 
 
 @app.post("/api/payments/create-tip-order")
@@ -3084,8 +3159,8 @@ async def get_admin_tips():
 @app.post("/api/admin/tips/sync-settlements", dependencies=[Depends(verify_admin)])
 async def sync_tip_settlements():
     db = get_database()
-    updated = await _sync_pending_tip_settlements(db, limit=50)
-    return {"synced_count": updated}
+    result = await _sync_pending_tip_settlements(db, limit=50)
+    return result
 
 
 # ----------------- Website Visit Tracking (1s Live Presence + >10s History) -----------------
