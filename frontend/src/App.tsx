@@ -12,6 +12,7 @@ import { ResultsScreen } from './screens/ResultsScreen';
 
 import { HostRouletteOverlay } from './components/HostRouletteOverlay';
 import { MaintenanceOverlay } from './components/MaintenanceOverlay';
+import { PaymentThankYouModal } from './components/PaymentThankYouModal';
 import { API_BASE } from './services/api';
 import { useGameStore } from './store/useGameStore';
 
@@ -95,7 +96,6 @@ function useWebsiteVisitTracker() {
 export function App() {
   useWebsiteVisitTracker();
   const fetchFestiveTheme = useGameStore((state) => state.fetchFestiveTheme);
-  const addToast = useGameStore((state) => state.addToast);
 
   useEffect(() => {
     fetchFestiveTheme();
@@ -118,7 +118,11 @@ export function App() {
         .then((r) => r.json())
         .then((res) => {
           if (res?.verified) {
-            addToast('info', `Thank you for supporting ScoreSync with ₹${res.amount_inr}!`);
+            window.dispatchEvent(
+              new CustomEvent('scoresync-tip-paid', {
+                detail: { amountInr: res.amount_inr, supporterName: res.supporter_name },
+              })
+            );
           }
         })
         .catch(() => {});
@@ -128,12 +132,13 @@ export function App() {
       window.removeEventListener('focus', onFocus);
       clearInterval(interval);
     };
-  }, [fetchFestiveTheme, addToast]);
+  }, [fetchFestiveTheme]);
 
   return (
     <BrowserRouter>
       <MaintenanceOverlay />
       <HostRouletteOverlay />
+      <PaymentThankYouModal />
       <Routes>
         <Route path="/" element={<WelcomeScreen />} />
         <Route path="/create" element={<CreateGameScreen />} />

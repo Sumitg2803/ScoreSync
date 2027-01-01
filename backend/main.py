@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import hmac
 import hashlib
@@ -2735,6 +2736,7 @@ def _cashfree_base_url() -> str:
 
 class CreateTipOrderRequest(BaseModel):
     amount_inr: float
+    customer_phone: str
     supporter_name: Optional[str] = None
     return_url: Optional[str] = None
 
@@ -2891,6 +2893,13 @@ async def create_tip_order(req: CreateTipOrderRequest):
     if amt < 1 or amt > 50000:
         raise HTTPException(status_code=400, detail="Amount must be between ₹1 and ₹50,000.")
 
+    # Normalize & validate real 10-digit Indian mobile number (NEVER stored in MongoDB)
+    raw_phone = re.sub(r"\D", "", req.customer_phone or "")
+    if len(raw_phone) == 12 and raw_phone.startswith("91"):
+        raw_phone = raw_phone[2:]
+    if not re.fullmatch(r"[6-9]\d{9}", raw_phone):
+        raise HTTPException(status_code=400, detail="Please enter a valid 10-digit Indian mobile number.")
+
     order_id = f"tip_{secrets.token_hex(6)}"
     clean_name = (req.supporter_name or "").strip()[:60]
     customer_id = f"sup_{secrets.token_hex(5)}"
@@ -2902,7 +2911,7 @@ async def create_tip_order(req: CreateTipOrderRequest):
         "customer_details": {
             "customer_id": customer_id,
             "customer_name": clean_name or "Supporter",
-            "customer_phone": "9999999999",
+            "customer_phone": raw_phone,
         },
         "order_note": "Voluntary software support for ScoreSync",
         "order_meta": {
