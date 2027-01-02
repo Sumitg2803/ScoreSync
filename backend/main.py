@@ -2837,9 +2837,47 @@ def _clean_cf_value(val) -> Optional[str]:
     return s
 
 
-async def _try_sync_settlement_for_tip(db, tip_doc: dict) -> tuple[bool, bool]:
-    """Checks Cashfree settlement API (v2023-08-01).
-    Marks Settled ONLY when bank payout is genuinely confirmed (real transfer_utr or SUCCESS/SETTLED status).
+async def _fetch_cashfree_settlement_batch_map(cf_settlement_ids: list[str]) -> dict[str, dict]:
+    """Optional batch lookup via POST /settlements to get real live status (e.g. PENDING_WITH_BANK,
+    INITIATED, SUCCESS, FAILED), status_description, settlement_initiated_on, and settlement_utr.
+    Never raises — returns empty dict on any error so /orders/{order_id}/settlements remains primary.
+    """
+    unique_ids = [sid for sid in dict.fromkeys(cf_settlement_ids) if sid]
+    if not unique_ids or not CASHFREE_APP_ID or not CASHFREE_SECRET_KEY:
+        return {}
+    try:
+        resp = await asyncio.to_thread(
+            _cashfree_request_sync,
+            "POST",
+            "/settlements",
+            {
+                "pagination": {"limit": min(50, max(10, len(unique_ids)))},
+                "filters": {"cf_settlement_ids": unique_ids},
+            },
+        )
+    except Exception:
+        return {}
+
+    items = resp.get("data") if isinstance(resp, dict) else (resp if isinstance(resp, list) else [])
+    if not isinstance(items, list):
+        return {}
+    out: dict[str, dict] = {}
+    for row in items:
+        if not isinstance(row, dict):
+            continue
+        rid = _clean_cf_value(row.get("cf_settlement_id"))
+        if rid:
+            out[rid] = row
+    return out
+
+
+async def _try_sync_settlement_for_tip(
+    db,
+    tip_doc: dict,
+    batch_map: Optional[dict[str, dict]] = None,
+) -> tuple[bool, bool]:
+    """Checks Cashfree settlement API (v2023-08-01), enriched with POST /settlements status.
+    Marks Settled ONLY when bank payout is genuinely confirmed (real transfer_utr/settlement_utr or SUCCESS/SETTLED status).
     Returns (newly_settled, reverted_to_estimated).
     """
     if not CASHFREE_APP_ID or not CASHFREE_SECRET_KEY:
@@ -2898,25 +2936,50 @@ async def _try_sync_settlement_for_tip(db, tip_doc: dict) -> tuple[bool, bool]:
         return False, False
 
     nested_details = settlement.get("settlement_details") if isinstance(settlement.get("settlement_details"), dict) else {}
-    status_val = (
-        _clean_cf_value(settlement.get("settlement_status"))
-        or _clean_cf_value(nested_details.get("status"))
-        or _clean_cf_value(nested_details.get("settlement_status"))
-        or ""
-    ).upper()
-    transfer_utr = _clean_cf_value(
-        settlement.get("transfer_utr")
-        or settlement.get("utr")
-        or nested_details.get("transfer_utr")
-        or nested_details.get("utr")
-    )
     cf_settlement_id = _clean_cf_value(
         settlement.get("cf_settlement_id")
         or nested_details.get("cf_settlement_id")
     )
-    # In Cashfree API v2023-08-01 the real bank transfer timestamp is `transfer_time`
+
+    # Enrich with Cashfree POST /settlements batch record if available
+    batch_row = (batch_map or {}).get(cf_settlement_id or "") if cf_settlement_id else None
+    if not batch_row and cf_settlement_id and batch_map is None:
+        fetched = await _fetch_cashfree_settlement_batch_map([cf_settlement_id])
+        batch_row = fetched.get(cf_settlement_id)
+    batch_row = batch_row if isinstance(batch_row, dict) else {}
+
+    status_val = (
+        _clean_cf_value(batch_row.get("status"))
+        or _clean_cf_value(batch_row.get("settlement_status"))
+        or _clean_cf_value(settlement.get("settlement_status"))
+        or _clean_cf_value(settlement.get("status"))
+        or _clean_cf_value(nested_details.get("status"))
+        or _clean_cf_value(nested_details.get("settlement_status"))
+        or ""
+    ).upper()
+    status_desc = _clean_cf_value(
+        batch_row.get("status_description")
+        or settlement.get("status_description")
+        or nested_details.get("status_description")
+    )
+    transfer_utr = _clean_cf_value(
+        batch_row.get("settlement_utr")
+        or batch_row.get("transfer_utr")
+        or settlement.get("transfer_utr")
+        or settlement.get("settlement_utr")
+        or settlement.get("utr")
+        or nested_details.get("transfer_utr")
+        or nested_details.get("utr")
+    )
+    initiated_on = _clean_cf_value(
+        batch_row.get("settlement_initiated_on")
+        or settlement.get("settlement_initiated_on")
+        or nested_details.get("settlement_initiated_on")
+    )
+    # In Cashfree API v2023-08-01 the real bank transfer timestamp is `transfer_time` or `settlement_processed_on`
     real_settled_on = _clean_cf_value(
-        settlement.get("transfer_time")
+        batch_row.get("settlement_processed_on")
+        or settlement.get("transfer_time")
         or settlement.get("settled_on")
         or settlement.get("settlement_time")
         or nested_details.get("transfer_time")
@@ -2926,15 +2989,44 @@ async def _try_sync_settlement_for_tip(db, tip_doc: dict) -> tuple[bool, bool]:
     s_fee = settlement.get("service_charge")
     s_tax = settlement.get("service_tax")
 
-    # Strict bank-settlement check: require real bank transfer_utr OR explicit SUCCESS/SETTLED status.
+    # Parse fee/GST/net whenever Cashfree populates them (even while payout is still in progress)
+    parsed_fee_fields: dict = {}
+    try:
+        amt = float(tip_doc.get("amount_inr", 0))
+        fee_val = round(float(s_fee), 2) if s_fee is not None else float(tip_doc.get("platform_fee", 0))
+        tax_val = round(float(s_tax), 2) if s_tax is not None else float(tip_doc.get("gst_amount", 0))
+        net_val = round(float(s_amt), 2) if s_amt is not None else round(max(0.0, amt - fee_val - tax_val), 2)
+        if s_fee is not None or s_tax is not None or s_amt is not None:
+            parsed_fee_fields = {
+                "platform_fee": fee_val,
+                "gst_amount": tax_val,
+                "in_pocket_amount": net_val,
+            }
+    except Exception:
+        fee_val = float(tip_doc.get("platform_fee", 0))
+        tax_val = float(tip_doc.get("gst_amount", 0))
+        net_val = float(tip_doc.get("in_pocket_amount", 0))
+
+    # Strict bank-settlement check: require real bank transfer_utr/settlement_utr OR explicit SUCCESS/SETTLED status.
     # Do NOT trust cf_settlement_id or settlement_amount alone, as Cashfree can populate them before payout.
     is_genuinely_settled = bool(transfer_utr) or status_val in ("SUCCESS", "SETTLED")
 
     if not is_genuinely_settled:
-        display_cf_status = status_val or ("BATCH_CREATED" if cf_settlement_id else "PENDING")
+        if status_val:
+            display_cf_status = status_val
+        elif initiated_on or real_settled_on:
+            display_cf_status = "INITIATED"
+        elif cf_settlement_id:
+            display_cf_status = "BATCH_CREATED"
+        else:
+            display_cf_status = "PENDING"
+
         update_fields: dict = {
+            **parsed_fee_fields,
             "cf_settlement_status": display_cf_status,
+            "cf_status_description": status_desc,
             "cf_settlement_id": cf_settlement_id,
+            "settlement_initiated_on": initiated_on,
         }
         reverted = False
         if was_marked_settled and not existing_utr:
@@ -2944,14 +3036,6 @@ async def _try_sync_settlement_for_tip(db, tip_doc: dict) -> tuple[bool, bool]:
             reverted = True
         await db.tips.update_one({"order_id": order_id}, {"$set": update_fields})
         return False, reverted
-
-    try:
-        amt = float(tip_doc.get("amount_inr", 0))
-        fee_val = round(float(s_fee), 2) if s_fee is not None else float(tip_doc.get("platform_fee", 0))
-        tax_val = round(float(s_tax), 2) if s_tax is not None else float(tip_doc.get("gst_amount", 0))
-        net_val = round(float(s_amt), 2) if s_amt is not None else round(max(0.0, amt - fee_val - tax_val), 2)
-    except Exception:
-        return False, False
 
     await db.tips.update_one(
         {"order_id": order_id},
@@ -2963,6 +3047,8 @@ async def _try_sync_settlement_for_tip(db, tip_doc: dict) -> tuple[bool, bool]:
             "settlement_utr": transfer_utr,
             "cf_settlement_id": cf_settlement_id,
             "cf_settlement_status": status_val or "SETTLED",
+            "cf_status_description": status_desc,
+            "settlement_initiated_on": initiated_on,
             "settled_on": real_settled_on,
         }},
     )
@@ -2980,10 +3066,19 @@ async def _sync_pending_tip_settlements(db, limit: int = 15) -> dict:
         ]
     }).sort("created_at", -1).limit(limit)
     pending = await cursor.to_list(length=limit)
+
+    # One shared batch lookup for any known cf_settlement_ids to get live Cashfree status
+    known_batch_ids = [
+        _clean_cf_value(t.get("cf_settlement_id"))
+        for t in pending
+        if _clean_cf_value(t.get("cf_settlement_id"))
+    ]
+    batch_map = await _fetch_cashfree_settlement_batch_map([bid for bid in known_batch_ids if bid])
+
     synced = 0
     reverted = 0
     for tip in pending:
-        did_settle, did_revert = await _try_sync_settlement_for_tip(db, tip)
+        did_settle, did_revert = await _try_sync_settlement_for_tip(db, tip, batch_map=batch_map)
         if did_settle:
             synced += 1
         if did_revert:
