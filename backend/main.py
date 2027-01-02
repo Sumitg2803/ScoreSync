@@ -2721,7 +2721,7 @@ async def get_system_metrics():
             "total_count": total_feedbacks_count,
             "new_count": new_feedbacks_count
         },
-        "timestamp": datetime.utcnow().isoformat()
+        "timestamp": datetime.utcnow().isoformat() + "Z"
     }
 
 # ----------------- Voluntary Support ("Buy Me a Coffee" via Cashfree PG v2023-08-01) -----------------
@@ -3234,7 +3234,7 @@ async def _schedule_testing_mode_expiry(auto_off_dt: datetime):
     if _testing_mode_expiry_task and not _testing_mode_expiry_task.done():
         _testing_mode_expiry_task.cancel()
 
-    delay = max(0.5, (auto_off_dt - datetime.utcnow()).total_seconds())
+    delay = max(0.0, (auto_off_dt - datetime.utcnow()).total_seconds())
 
     async def _runner():
         try:
