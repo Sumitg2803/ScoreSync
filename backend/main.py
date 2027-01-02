@@ -2687,7 +2687,8 @@ async def get_system_metrics():
         "is_live": True,
         "last_seen_at": {"$gte": live_cutoff}
     })
-    testing_mode_enabled = await _is_testing_mode(db)
+    testing_mode_state = await _get_testing_mode_state(db)
+    testing_mode_enabled = testing_mode_state["enabled"]
 
     # 4. Total games and feedbacks in DB
     total_games_count = await db.games.count_documents({})
@@ -2711,6 +2712,7 @@ async def get_system_metrics():
             "connected_devices": total_connected_devices,
             "live_visitors": live_visitors_count,
             "testing_mode": testing_mode_enabled,
+            "testing_mode_auto_off_at": testing_mode_state["auto_off_at"],
             "active_rooms_with_connections": active_rooms_count,
             "active_db_games": active_db_games,
             "total_games_all_time": total_games_count
@@ -3165,15 +3167,133 @@ async def sync_tip_settlements():
 
 # ----------------- Website Visit Tracking (1s Live Presence + >10s History) -----------------
 
-async def _is_testing_mode(db) -> bool:
+_testing_mode_expiry_task: Optional[asyncio.Task] = None
+
+
+def _utc_iso_z(dt: Optional[datetime]) -> Optional[str]:
+    if not dt:
+        return None
+    return dt.isoformat() + "Z"
+
+
+def _parse_utc_iso(iso_str: Optional[str]) -> Optional[datetime]:
+    if not iso_str:
+        return None
+    try:
+        cleaned = str(iso_str).strip()
+        if cleaned.endswith("Z"):
+            cleaned = cleaned[:-1]
+        if "+" in cleaned:
+            cleaned = cleaned.split("+", 1)[0]
+        return datetime.fromisoformat(cleaned)
+    except Exception:
+        return None
+
+
+async def _promote_active_test_data(db) -> dict:
+    """When Testing Mode turns OFF (manual or timer expiry), immediately promote:
+    - Any still-active game (waiting / in_progress) from is_test=True -> is_test=False
+    - Any still-live qualified website visitor (>=10s during test mode) into site_visits
+    """
+    now_iso = datetime.utcnow().isoformat()
+    live_cutoff = (datetime.utcnow() - timedelta(seconds=35)).isoformat()
+
+    game_res = await db.games.update_many(
+        {"is_test": True, "status": {"$in": ["waiting", "in_progress"]}},
+        {"$set": {"is_test": False}},
+    )
+    promoted_games = game_res.modified_count
+
+    live_cursor = db.live_presence.find({
+        "is_live": True,
+        "last_seen_at": {"$gte": live_cutoff},
+        "qualified_for_history": True,
+    })
+    qualified_sessions = await live_cursor.to_list(length=500)
+    promoted_visits = 0
+    for s in qualified_sessions:
+        sid = s.get("session_id")
+        if not sid:
+            continue
+        res = await db.site_visits.update_one(
+            {"session_id": sid},
+            {
+                "$setOnInsert": {"session_id": sid, "created_at": now_iso},
+                "$set": {"last_seen_at": s.get("last_seen_at") or now_iso, "is_live": True},
+            },
+            upsert=True,
+        )
+        if res.upserted_id is not None:
+            promoted_visits += 1
+
+    return {"promoted_games": promoted_games, "promoted_visits": promoted_visits}
+
+
+async def _schedule_testing_mode_expiry(auto_off_dt: datetime):
+    global _testing_mode_expiry_task
+    if _testing_mode_expiry_task and not _testing_mode_expiry_task.done():
+        _testing_mode_expiry_task.cancel()
+
+    delay = max(0.5, (auto_off_dt - datetime.utcnow()).total_seconds())
+
+    async def _runner():
+        try:
+            await asyncio.sleep(delay)
+            db = get_database()
+            await _get_testing_mode_state(db)
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            pass
+
+    _testing_mode_expiry_task = asyncio.create_task(_runner())
+
+
+async def _get_testing_mode_state(db) -> dict:
     doc = await db.system_config.find_one({"id": "testing_mode"})
-    return bool(doc and doc.get("enabled", False))
+    if not doc or not doc.get("enabled", False):
+        return {"enabled": False, "auto_off_at": None}
+
+    raw_auto_off = doc.get("auto_off_at")
+    if raw_auto_off:
+        auto_off_dt = _parse_utc_iso(raw_auto_off)
+        if auto_off_dt and datetime.utcnow() >= auto_off_dt:
+            # Atomic transition so concurrent requests promote active test data only once
+            updated = await db.system_config.find_one_and_update(
+                {"id": "testing_mode", "enabled": True, "auto_off_at": raw_auto_off},
+                {"$set": {"enabled": False, "auto_off_at": None, "updated_at": datetime.utcnow().isoformat()}},
+            )
+            if updated is not None:
+                promoted = await _promote_active_test_data(db)
+                await db.admin_audit_logs.insert_one({
+                    "id": secrets.token_hex(6),
+                    "action": "testing_mode_auto_expired",
+                    "details": {
+                        "expired_at": _utc_iso_z(auto_off_dt),
+                        **promoted,
+                    },
+                    "ip_address": "system-timer",
+                    "timestamp": datetime.utcnow().isoformat(),
+                })
+                asyncio.create_task(manager.broadcast_admin_live_snapshot())
+            return {"enabled": False, "auto_off_at": None}
+        return {"enabled": True, "auto_off_at": _utc_iso_z(auto_off_dt) if auto_off_dt else None}
+
+    return {"enabled": True, "auto_off_at": None}
+
+
+async def _is_testing_mode(db) -> bool:
+    state = await _get_testing_mode_state(db)
+    return bool(state["enabled"])
+
 
 class SiteVisitRequest(BaseModel):
     session_id: str
 
+
 class TestingModeRequest(BaseModel):
     enabled: bool
+    duration_seconds: Optional[int] = None
 
 @app.post("/api/analytics/visit/ping")
 async def ping_live_presence(req: SiteVisitRequest):
@@ -3201,7 +3321,12 @@ async def record_site_visit(req: SiteVisitRequest):
     now_iso = datetime.utcnow().isoformat()
     await db.live_presence.update_one(
         {"session_id": sid},
-        {"$set": {"session_id": sid, "last_seen_at": now_iso, "is_live": True}},
+        {"$set": {
+            "session_id": sid,
+            "last_seen_at": now_iso,
+            "is_live": True,
+            "qualified_for_history": True,
+        }},
         upsert=True,
     )
     if await _is_testing_mode(db):
@@ -3254,7 +3379,7 @@ async def leave_site_visit(req: SiteVisitRequest):
 @app.get("/api/admin/testing-mode", dependencies=[Depends(verify_admin)])
 async def get_testing_mode():
     db = get_database()
-    return {"enabled": await _is_testing_mode(db)}
+    return await _get_testing_mode_state(db)
 
 
 @app.get("/api/festive-theme")
@@ -3314,23 +3439,61 @@ async def set_admin_festive_theme(req: FestiveThemeRequest, request: Request):
 
 @app.post("/api/admin/testing-mode", dependencies=[Depends(verify_admin)])
 async def set_testing_mode(req: TestingModeRequest, request: Request):
+    global _testing_mode_expiry_task
     db = get_database()
-    now_iso = datetime.utcnow().isoformat()
+    now = datetime.utcnow()
+    now_iso = now.isoformat()
+
+    prev_state = await _get_testing_mode_state(db)
+    was_enabled = prev_state["enabled"]
+
+    auto_off_dt: Optional[datetime] = None
+    auto_off_iso: Optional[str] = None
+    if req.enabled and req.duration_seconds is not None and req.duration_seconds > 0:
+        clamped_seconds = max(1, min(86400, int(req.duration_seconds)))
+        auto_off_dt = now + timedelta(seconds=clamped_seconds)
+        auto_off_iso = auto_off_dt.isoformat()
+
     await db.system_config.update_one(
         {"id": "testing_mode"},
-        {"$set": {"id": "testing_mode", "enabled": req.enabled, "updated_at": now_iso}},
+        {"$set": {
+            "id": "testing_mode",
+            "enabled": req.enabled,
+            "auto_off_at": auto_off_iso,
+            "updated_at": now_iso,
+        }},
         upsert=True,
     )
+
+    if _testing_mode_expiry_task and not _testing_mode_expiry_task.done():
+        _testing_mode_expiry_task.cancel()
+        _testing_mode_expiry_task = None
+
+    promoted = {"promoted_games": 0, "promoted_visits": 0}
+    if req.enabled and auto_off_dt is not None:
+        await _schedule_testing_mode_expiry(auto_off_dt)
+    elif not req.enabled and was_enabled:
+        promoted = await _promote_active_test_data(db)
+
     client_ip = request.client.host if request.client else "unknown"
     await db.admin_audit_logs.insert_one({
         "id": secrets.token_hex(6),
         "action": "testing_mode_toggled",
-        "details": {"enabled": req.enabled},
+        "details": {
+            "enabled": req.enabled,
+            "mode": "timer" if auto_off_dt else ("manual" if req.enabled else "off"),
+            "auto_off_at": _utc_iso_z(auto_off_dt),
+            **promoted,
+        },
         "ip_address": client_ip,
         "timestamp": now_iso,
     })
     asyncio.create_task(manager.broadcast_admin_live_snapshot())
-    return {"enabled": req.enabled}
+    return {
+        "enabled": req.enabled,
+        "auto_off_at": _utc_iso_z(auto_off_dt),
+        **promoted,
+    }
 
 
 # ----------------- Admin Analytics (1h, 1w, 1m, 1y, All) -----------------
